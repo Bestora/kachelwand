@@ -1,4 +1,5 @@
 // Küste: Leuchtturm, Flensburger Förde, Unterwasserwelt. Flächen mit dicker Kontur wie im Stadtwappen.
+import { kalkgrund, flame } from './kalkgrund.js';
 import { TAU, rgb, fill, hash, asset } from './kit.js';
 
 const INK = '#07070f', ROT = '#e31e24', WEISS = '#ffffff', GELB = '#ffd92e';
@@ -80,6 +81,11 @@ function leuchtturm(g, w, h, t, [a, b], st) {
   const hz = h * .7, by = h * .87, lx = w * .3, ly = by - H * .85;
   const R = w * (w > h * 1.6 ? .55 : .46), gross = min(h, w), dreh = t * TAU / 24;
   const see = mix(a, '#12a6e0', .6);
+  // Einmal je Minute hebt der Turm ab wie im Vereinslogo und setzt danach wieder auf
+  const u = mod(t, 60), rampe = (von, bis) => stufe(von, bis, u);
+  const hub = u < 53.5 ? rampe(46.5, 53) ** 2.2 : (1 - rampe(53.5, 59)) ** 1.8;
+  const schub = u < 53.5 ? rampe(44, 46.5) : 1 - rampe(58.6, 59.7);
+  const an = 1 - rampe(43, 44) + (u > 59 ? rampe(59.2, 60) : 0);
   fill(g, w, h, a);
   if (frisch(g, st, w, h)) {
     st.sterne = [];
@@ -103,17 +109,20 @@ function leuchtturm(g, w, h, t, [a, b], st) {
   };
   const s = max(2, gross / 60);
   for (let i = 0; i < 4; i++) wasser(g, w, h, mix(see, i % 2 ? WEISS : a, i % 2 ? .16 : .12), i ? 0 : lw, s, reihe(i));
+  g.save(); g.globalAlpha = an;
   for (const f of licht) { kegel(f, 1, mix(a, WEISS, .45)); kegel(f, .7, mix(b, WEISS, .15)); }
   // Fleck in Streifen zerlegt, wie eine Spiegelung
   for (const f of licht) form(g, WEISS, 0, () => {
     for (let i = -3; i <= 3; i++) { const y = i / 3.6, r = f.rx * Math.sqrt(1 - y * y), d = f.ry / 3.6 * .36; oval(g, f.x + sin(t * 1.1 + i * 1.9) * f.rx * .07, f.y + y * f.ry, r, d); }
   });
 
+  g.restore();
+
   // Gag: Etwas schaut im Dunkeln heraus und wird vom Licht ertappt
   const plaetze = [[.32, .3]]; if (w > h * 1.9) plaetze.unshift([-.85, .24]); if (w > h * 3.4) plaetze.push([1.12, .27]);
   plaetze.forEach(([th, gr], i) => {
     const runde = floor((dreh - th) / PI + .5), d = abs(dreh - th - runde * PI);
-    const hell = stufe(.55, .22, d), hoch = .38 * stufe(1.3, 1, d) + .62 * hell;
+    const hell = an * stufe(.55, .22, d), hoch = .38 * stufe(1.3, 1, d) + .62 * hell;
     if (hoch < .06) return;
     const f = fleck(th), e = gross * gr, art = FOLGE[mod(runde + i, 4)];
     g.save(); g.beginPath(); g.rect(0, 0, w, f.y); g.clip();
@@ -124,25 +133,29 @@ function leuchtturm(g, w, h, t, [a, b], st) {
   });
 
   // Zeigt ein Strahl zum Betrachter, blüht die Lampe auf
-  const blick = abs(sin(dreh)) ** 6;
-  form(g, mix(a, WEISS, .45), 0, () => oval(g, lx, ly, H * (.1 + .1 * blick)));
-  // Düne und Turm (Falshöfter Ringel: rot, weiß, rot, weiß, rot)
-  const br = H * .15, bo = H * .095, oben = by - H * .74;
-  g.save(); g.lineJoin = 'round';
-  form(g, '#ffcf4d', lw, () => { g.moveTo(lx - H * .46, h + 9); g.bezierCurveTo(lx - H * .36, by - H * .02, lx - H * .2, by - H * .05, lx, by - H * .05); g.bezierCurveTo(lx + H * .22, by - H * .05, lx + H * .32, by + H * .03, lx + H * .5, h + 9); });
-  form(g, '#1fa552', lw * .7, () => { for (let i = 0; i < 7; i++) { const x = lx + H * [-.33, -.28, -.23, .22, .27, .32, .17][i], y = by + H * [.05, .015, .02, .01, .03, .07, .03][i], k = sin(t * .9 + i) * H * .012; poly(g, [x - H * .016, y, x + k, y - H * (.07 + .03 * (i % 3)), x + H * .016, y]); } });
-  for (let i = 0; i < 5; i++) {
-    const p = i / 5, q = (i + 1) / 5, r0 = br + (bo - br) * p, r1 = br + (bo - br) * q, y0 = by + (oben - by) * p, y1 = by + (oben - by) * q, c = H * .02;
-    form(g, i % 2 ? WEISS : ROT, lw, () => { g.moveTo(lx - r0, y0); g.quadraticCurveTo(lx, y0 + c * 2, lx + r0, y0); g.lineTo(lx + r1, y1); g.quadraticCurveTo(lx, y1 + c * 2, lx - r1, y1); g.closePath(); });
+  const blick = an * abs(sin(dreh)) ** 6;
+  if (an > .05) form(g, mix(a, WEISS, .45 * an), 0, () => oval(g, lx, ly, H * (.1 + .1 * blick)));
+  // Kalkgrund steht mitten in der Förde auf seinem Betonfundament
+  const T = H * .8, fuss = by - T * .11, k = 1 / T;
+  if (hub < .01) { // Spiegelung
+    for (let i = 0; i < 7; i++) form(g, i % 2 ? WEISS : ROT, 0, () => oval(g, lx + sin(t * 1.2 + i * 1.7) * T * .02, by + (h - by) * (i + .8) / 7, T * (.13 - i * .008), max(1, T * .011)));
   }
-  form(g, INK, 0, () => { g.roundRect(lx - H * .035, by - H * .1, H * .07, H * .115, [H * .035, H * .035, 0, 0]); });
-  form(g, b, lw * .8, () => { for (const y of [.33, .56]) g.rect(lx - H * .02, by - H * y, H * .04, H * .055); });
-  form(g, b, lw, () => g.rect(lx - H * .062, oben - H * .15, H * .124, H * .15));
-  form(g, INK, 0, () => g.rect(lx - H * .135, oben - H * .012, H * .27, H * .032));
-  form(g, INK, 0, () => { for (const x of [-.13, -.075, .06, .115]) g.rect(lx + H * x, oben - H * .055, H * .015, H * .05); g.rect(lx - H * .13, oben - H * .06, H * .055, H * .012); g.rect(lx + H * .075, oben - H * .06, H * .055, H * .012); });
-  form(g, ROT, lw, () => { g.moveTo(lx - H * .09, oben - H * .145); g.quadraticCurveTo(lx - H * .06, oben - H * .24, lx, oben - H * .245); g.quadraticCurveTo(lx + H * .06, oben - H * .24, lx + H * .09, oben - H * .145); g.closePath(); });
-  form(g, WEISS, 0, () => oval(g, lx, ly, H * (.045 + .035 * blick)));
+  g.save(); g.translate(lx, fuss); g.scale(T, T);
+  form(g, '#8a8578', lw * k, () => poly(g, [-.15, 0, .15, 0, .155, .14, -.155, .14]));
   g.restore();
+  if (schub > 0) { // Dampf quillt übers Wasser
+    for (let i = 0; i < 12; i++) {
+      const p = mod(t * .55 + i / 12, 1), seite = i % 2 ? 1 : -1, nah = max(0, 1 - hub * 1.6), r = T * (.05 + .13 * p) * schub * nah;
+      if (r > 1) form(g, mix(WEISS, '#ffb347', .35 * (1 - p)), 0, () => oval(g, lx + seite * T * (.08 + .5 * p), by - T * .02 - T * .1 * sin(p * PI), r, r * .8));
+    }
+  }
+  g.save(); g.beginPath(); g.rect(0, 0, w, by + T * .03); g.clip(); // Feuer endet am Wasser
+  g.translate(lx + (schub > .3 && hub < .05 ? sin(t * 11) * T * .004 : 0), fuss - hub * (fuss + T * .8)); g.scale(T, T);
+  flame(g, t, schub, lw * k * .8);
+  kalkgrund(g, lw * k * .8, { lamp: mix(b, WEISS, .5 * blick) });
+  g.restore();
+  // Brandung am Sockel
+  form(g, WEISS, 0, () => { for (const s of [-1, 1]) oval(g, lx + s * T * .1, by + T * .032, T * (.12 + .01 * sin(t * 1.4 + s)), T * .012); });
 }
 
 /* ---------- Förde ---------- */
@@ -401,7 +414,7 @@ function unterwasser(g, w, h, t, [a, b], st) {
 }
 
 export default {
-  leuchtturm: { name: 'Leuchtturm', colors: ['#17348c', '#ffe03a'], draw: leuchtturm },
+  leuchtturm: { name: 'Kalkgrund', colors: ['#17348c', '#ffe03a'], draw: leuchtturm },
   foerde: { name: 'Flensburger Förde', colors: ['#ffe600', '#005d9c'], draw: foerde },
   unterwasser: { name: 'Unter Wasser', colors: ['#0b5fc0', '#ff4f6d'], draw: unterwasser },
 };

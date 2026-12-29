@@ -1,4 +1,5 @@
 // Motive aus den Logos des Chaostreffs Flensburg: Schriftzug, sechseckige Erde, Lötschirm.
+import { kalkgrund, flame } from './kalkgrund.js';
 import { TAU, rgb, mix, fill, hash, noise } from './kit.js';
 
 const clamp = (x) => Math.max(0, Math.min(1, x));
@@ -144,27 +145,11 @@ function hexRaster(n) {
 }
 const tri = (g, p, x, y, R) => { g.beginPath(); g.moveTo(x + p[0][0] * R, y + p[0][1] * R); g.lineTo(x + p[1][0] * R, y + p[1][1] * R); g.lineTo(x + p[2][0] * R, y + p[2][1] * R); g.closePath(); };
 
-/** Vereinslogo: ein Leuchtturm hebt als Rakete ab. Laterne und Antennen zeigen nach +x (Flugrichtung), Länge 1. */
+/** Vereinslogo: der Leuchtturm Kalkgrund hebt als Rakete ab. Laterne zeigt nach +x (Flugrichtung), Länge etwa 1. */
 function rocket(g, x, y, s, turn, t) {
-  g.save(); g.translate(x, y); g.rotate(turn); g.scale(s, s); g.lineJoin = g.lineCap = 'round';
-  const ink = '#12142e', f = .06 * Math.sin(t * 5);
-  // Feuerstrahl als Tropfen wie im Logo
-  const drop = (k, len) => { g.beginPath(); g.moveTo(-.13, -.075 * k); g.bezierCurveTo(-.22, -.125 * k, -.34, -.07 * k, -.13 - len, 0); g.bezierCurveTo(-.34, .07 * k, -.22, .125 * k, -.13, .075 * k); g.closePath(); };
-  drop(1.25, .5 + f); g.fillStyle = '#ff7a1c'; g.strokeStyle = '#fff'; g.lineWidth = .07; g.stroke(); g.fill();
-  drop(.85, .36 + f * .7); g.fillStyle = '#ffd83a'; g.fill();
-  drop(.45, .2 + f * .4); g.fillStyle = '#fff'; g.fill();
-  // Turm: unten breiter, oben die Laterne mit Galerie
-  const tower = [[-.15, -.085], [.29, -.06], [.29, -.1], [.45, -.095], [.48, -.06], [.48, .06], [.45, .095], [.29, .1], [.29, .06], [-.15, .085]];
-  const masts = () => { g.beginPath(); g.moveTo(.47, -.045); g.lineTo(.56, -.055); g.moveTo(.47, .03); g.lineTo(.6, .035); };
-  masts(); g.strokeStyle = '#fff'; g.lineWidth = .075; g.stroke();
-  poly(g, tower); g.stroke(); g.fillStyle = '#fff'; g.fill();
-  masts(); g.strokeStyle = ink; g.lineWidth = .024; g.stroke();
-  g.fillStyle = ink;
-  poly(g, [[-.15, -.085], [-.07, -.08], [-.07, .08], [-.15, .085]]); g.fill();
-  poly(g, [[.01, -.076], [.16, -.068], [.16, .068], [.01, .076]]); g.fill();
-  g.fillRect(.01, -.1, .045, .2);
-  poly(g, [[.29, -.1], [.45, -.095], [.48, -.06], [.48, .06], [.45, .095], [.29, .1]]); g.fill();
-  g.fillStyle = '#ffe14a'; g.fillRect(.345, -.062, .06, .124); // Laterne leuchtet
+  g.save(); g.translate(x, y); g.rotate(turn + TAU / 4); g.scale(s * .78, s * .78); g.translate(0, .36);
+  flame(g, t, 1, .03);
+  kalkgrund(g, .012, { halo: .045 });
   g.restore();
 }
 
