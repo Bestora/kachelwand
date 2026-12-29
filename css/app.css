@@ -33,7 +33,7 @@ button, input { font: inherit; color: inherit; }
 .dragging #panel { opacity: .12; }
 #panel header { padding: 14px 16px 12px; display: grid; gap: 8px; }
 .scroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: 32px; }
-section { padding: 16px; border-top: 1px solid var(--line); display: grid; gap: 10px; }
+section { padding: 16px; border-top: 1px solid var(--line); display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 h2 { font: 700 20px/1.2 var(--sign); }
 h3 { font-size: 15px; font-weight: 500; color: var(--soft); margin-top: 4px; }
 p { color: var(--soft); }
@@ -69,12 +69,12 @@ input[type="color"] { width: 64px; height: 44px; padding: 0; border: 1px solid v
 .add b { font: 700 30px var(--sign); align-self: center; }
 .visuals canvas { width: 100%; display: block; }
 form { display: flex; gap: 6px; } form button { flex: none; }
-.items { list-style: none; padding: 0; display: grid; gap: 4px; }
+.items { list-style: none; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .items li.open { background: #1f1a29; border-radius: 6px; }
 .item { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; }
 .item b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item small { font-size: 14px; color: var(--soft); flex: none; }
-.edit { padding: 8px 10px 10px; display: grid; gap: 6px; }
+.edit { padding: 8px 10px 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 
 #openPanel { display: none; position: fixed; right: 16px; bottom: 16px; padding: 0 18px; }
 .left #openPanel { right: auto; left: 16px; }
