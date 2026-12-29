@@ -15,7 +15,7 @@ export function noise(x, y = 0) {
 const images = new Map();
 /** Lädt assets/ctfl/<name> einmal. Liefert das Bild oder null, solange es noch lädt. */
 export function asset(name) {
-  if (!images.has(name)) { const i = new Image(); i.src = new URL('../../assets/ctfl/' + name, import.meta.url).href; images.set(name, i); }
+  if (!images.has(name)) { const i = new Image(); i.src = new URL('assets/ctfl/' + name, document.baseURI).href; images.set(name, i); }
   const i = images.get(name);
   return i.complete && i.naturalWidth ? i : null;
 }

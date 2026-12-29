@@ -104,13 +104,26 @@ async function startWall() {
 }
 
 // Das iPad hängt unbeaufsichtigt: Neue Versionen holt es sich selbst und läuft danach weiter.
-navigator.serviceWorker?.register('sw.js').catch(() => {});
+// Neu geladen wird erst, wenn der Service Worker das neue Paket vollständig hat.
+const sw = navigator.serviceWorker;
+let registration = null, updated = false;
+const hadWorker = !!sw?.controller;
+sw?.addEventListener('controllerchange', () => { if (hadWorker) updated = true; });
+sw?.register('sw.js', { updateViaCache: 'none' }).then((r) => { registration = r; }).catch(() => {});
 setInterval(async () => {
+  const busy = !ui.show && Date.now() - lastTouch < 60000;
+  if (updated && !busy) return location.reload();
   try {
     const { version } = await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json();
-    const busy = !ui.show && Date.now() - lastTouch < 60000;
-    if (version === VERSION || busy || sessionStorage.getItem('tried') === version + '@' + Math.floor(Date.now() / 600000)) return;
-    sessionStorage.setItem('tried', version + '@' + Math.floor(Date.now() / 600000));
-    location.reload();
+    if (version === VERSION) return;
+    if (registration?.active && registration.active !== sw.controller) updated = true;
+    else if (registration) {
+      await registration.update();
+      if (!registration.installing && !registration.waiting && !busy && sessionStorage.getItem('tried') !== version) {
+        sessionStorage.setItem('tried', version); location.reload();
+      }
+    } else if (!busy && sessionStorage.getItem('tried') !== version) { sessionStorage.setItem('tried', version); location.reload(); }
   } catch { /* offline: einfach weiterlaufen */ }
-}, 30000);
+}, 20000);
+
+top.appReady = true; // meldet der Hülle: Start geglückt

@@ -15,16 +15,31 @@
 <style>
 :root { --safe-top: env(safe-area-inset-top, 0px); }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
-iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
+#wait { position: fixed; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; text-align: center; color: #beb4cf; font: 20px system-ui, sans-serif; }
+iframe { visibility: hidden; position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
 </style>
 </head>
 <body>
 <!-- Nur eine Hülle: Sie hält den Vollbildmodus, während sich die App darin bei Updates neu lädt. -->
+<p id="wait">Kachelwand lädt …</p>
 <iframe id="app" title="Kachelwand" allow="fullscreen; autoplay; encrypted-media; screen-wake-lock"></iframe>
 <script>
-const app = document.getElementById('app');
-app.src = 'app.html' + location.hash;
-addEventListener('hashchange', () => { app.contentWindow.location.replace('app.html?' + Date.now() + location.hash); });
+const app = document.getElementById('app'), wait = document.getElementById('wait');
+let tries = 0;
+const load = () => { window.appReady = false; app.src = 'app.html?t=' + Date.now() + location.hash; };
+addEventListener('hashchange', load);
+load();
+// Aufsicht: Startet die App nicht, wird sie neu geladen, ohne dass jemand am Gerät sein muss.
+let since = Date.now();
+setInterval(async () => {
+  app.style.visibility = window.appReady ? 'visible' : 'hidden';
+  if (window.appReady) { since = Date.now(); tries = 0; return; }
+  if (Date.now() - since < 15000) return;
+  since = Date.now(); tries++;
+  wait.textContent = 'Start hat nicht geklappt' + (window.startError ? ' (' + window.startError + ')' : '') + '. Neuer Versuch …';
+  try { await (await navigator.serviceWorker.getRegistration())?.update(); } catch (e) { /* offline */ }
+  load();
+}, 500);
 </script>
 </body>
 </html>

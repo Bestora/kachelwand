@@ -1,1 +1,7 @@
-{ "name": "kachelwand", "private": true, "type": "module", "scripts": { "test": "node --test test/" } }
+{
+  "name": "kachelwand",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test test/", "build": "node tools/build.mjs" },
+  "devDependencies": { "esbuild": "^0.25.0" }
+}

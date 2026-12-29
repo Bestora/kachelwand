@@ -4,9 +4,9 @@ Projection Mapping im Browser, gebaut für ein iPad am Beamer: https://bestora.g
 
 Flächen über vier Ecken auf die Wand ziehen, optional als Kachelraster mit Fugen, und mit Bildern, GIFs, Videos, YouTube, Webseiten, Laufschrift oder Mustern füllen.
 
-- Statische Seite ohne Build und ohne Server. Alles bleibt lokal auf dem Gerät.
+- Statische Seite ohne Server. Alles bleibt lokal auf dem Gerät.
 - Nach dem ersten Laden startet sie auch offline. Bilder und Videos vom iPad sowie Muster brauchen kein Netz.
-- Offene Geräte laden neue Versionen selbst: `js/version.js` und `version.json` gemeinsam hochzählen.
+- Offene Geräte laden neue Versionen selbst. Nach jeder Änderung in `js/` oder `css/` vor dem Commit `npm run build` ausführen: Das packt `app.js` und zählt die Version hoch.
 
 Tests: `npm test`. Lokal starten: `python3 -m http.server`.
 
