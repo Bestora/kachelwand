@@ -1,0 +1,76 @@
+// Verbindung zwischen Wand (iPad) und Fernsteuerung über öffentliche MQTT-Relays.
+// Beide leiten per ECDH denselben AES-Schlüssel ab. Relays sehen nur verschlüsselte Daten,
+// und nur wer den privaten Teil aus dem Link hat, kann eine Wand steuern.
+import { REMOTE_PUB, CHANNEL, RELAYS } from './config.js';
+import { connect } from './mqtt.js';
+
+const EC = { name: 'ECDH', namedCurve: 'P-256' };
+const b64 = (buf) => { let s = ''; for (const b of new Uint8Array(buf)) s += String.fromCharCode(b); return btoa(s); };
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const jwk = (o) => ({ kty: 'EC', crv: 'P-256', ...o });
+const importPub = (p) => crypto.subtle.importKey('jwk', jwk({ x: p.x, y: p.y }), EC, false, []);
+const importPriv = (p) => crypto.subtle.importKey('jwk', jwk(p), EC, false, ['deriveKey']);
+const shared = async (priv, pub) => crypto.subtle.deriveKey({ name: 'ECDH', public: await importPub(pub) }, priv, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+export const wallId = (pub) => pub.x.replace(/[^a-z0-9]/gi, '').slice(0, 10).toLowerCase();
+
+async function seal(key, to, msg) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify({ ...msg, to, ts: Date.now() })));
+  return { iv: b64(iv), data: b64(data) };
+}
+
+const seen = new Set();
+async function unseal(key, to, { iv, data }) {
+  if (seen.has(iv)) return null; // kommt über mehrere Relays oder wurde wiederholt
+  const msg = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(iv) }, key, unb64(data))));
+  if (seen.has(iv) || msg.to !== to || Math.abs(Date.now() - msg.ts) > 600000) return null;
+  seen.add(iv);
+  if (seen.size > 5000) seen.delete(seen.values().next().value);
+  return msg;
+}
+
+function open(topics, onMessage, onState) {
+  const relays = RELAYS.map((url) => connect(url, topics, (t, text) => {
+    let msg; try { msg = JSON.parse(text); } catch { return; }
+    onMessage(t, msg).catch(() => {}); // Fremdes oder nicht entschlüsselbares ignorieren
+  }, () => onState(relays.some((r) => r.ready))));
+  return (topic, msg) => relays.forEach((r) => r.send(topic, JSON.stringify(msg)));
+}
+
+export async function wallLink({ onCommand, onState, describe }) {
+  let me = JSON.parse(localStorage.getItem('kachelwand.key') || 'null');
+  if (!me) {
+    const pair = await crypto.subtle.generateKey(EC, true, ['deriveKey']);
+    const { x, y, d } = await crypto.subtle.exportKey('jwk', pair.privateKey);
+    localStorage.setItem('kachelwand.key', JSON.stringify(me = { x, y, d }));
+  }
+  const pub = { x: me.x, y: me.y }, id = wallId(pub);
+  const key = await shared(await importPriv(me), REMOTE_PUB);
+  let last = 0;
+  const report = async (kind) => send(`${CHANNEL}/w`, { pub, ...(await seal(key, 'remote', { kind, ...describe(kind === 'state') })) });
+  const send = open([`${CHANNEL}/ping`, `${CHANNEL}/r/${id}`], async (topic, msg) => {
+    if (topic.endsWith('/ping')) {
+      if (Date.now() - last > 1000) { last = Date.now(); await report('state'); }
+      return;
+    }
+    const cmd = await unseal(key, 'wall', msg);
+    if (cmd) onCommand(cmd);
+  }, (on) => { onState(on); if (on) report('state'); });
+  setInterval(() => report('alive'), 15000);
+  return { id, report };
+}
+
+export async function remoteLink(secret, { onWall, onState }) {
+  const priv = await importPriv({ ...REMOTE_PUB, d: secret });
+  const keys = new Map();
+  const send = open([`${CHANNEL}/w`], async (topic, msg) => {
+    const id = wallId(msg.pub);
+    let k = keys.get(id);
+    if (!k) keys.set(id, k = { x: msg.pub.x, key: await shared(priv, msg.pub) });
+    if (k.x !== msg.pub.x) return;
+    const info = await unseal(k.key, 'remote', msg);
+    if (info) onWall(id, info);
+  }, (on) => { onState(on); if (on) ping(); });
+  const ping = () => send(`${CHANNEL}/ping`, {});
+  return { ping, command: async (id, msg) => keys.has(id) && send(`${CHANNEL}/r/${id}`, await seal(keys.get(id).key, 'wall', msg)) };
+}

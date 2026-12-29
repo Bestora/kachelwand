@@ -7,9 +7,24 @@ const stage = document.getElementById('stage');
 const overlay = document.getElementById('overlay');
 const handles = document.getElementById('handles');
 const views = new Map(); // surface.id → { el, sig, slots, box, m, states }
-export const ui = { grid: false, fine: false, show: false, onError: () => {} };
+export const ui = { grid: false, fine: false, show: false, remote: null, link: '', onError: () => {} };
 
-const toPx = (pts) => pts.map(([x, y]) => [x * innerWidth, y * innerHeight]);
+/** Koordinaten der Wand. Am iPad 1:1, in der Fernsteuerung verkleinert auf dessen Maße. */
+const view = { w: 0, h: 0, k: 1, x: 0, y: 0 };
+function measure() {
+  const size = ui.remote?.size;
+  if (size) {
+    const phone = innerWidth <= 700;
+    const aw = phone ? innerWidth : innerWidth - 344, ah = phone ? innerHeight * .4 : innerHeight;
+    const k = Math.min(aw / size[0], ah / size[1]);
+    Object.assign(view, { w: size[0], h: size[1], k, x: (aw - size[0] * k) / 2 + (!phone && store.state.side === 'left' ? 344 : 0), y: (ah - size[1] * k) / 2 });
+  } else Object.assign(view, { w: innerWidth, h: innerHeight, k: 1, x: 0, y: 0 });
+  const world = document.getElementById('world');
+  world.style.cssText = `width:${view.w}px;height:${view.h}px;--k:${view.k};${size ? `transform:translate(${view.x}px,${view.y}px) scale(${view.k})` : ''}`;
+}
+const at = (e) => [(e.clientX - view.x) / view.k, (e.clientY - view.y) / view.k];
+
+const toPx = (pts) => pts.map(([x, y]) => [x * view.w, y * view.h]);
 
 function layout(s) {
   let v = views.get(s.id);
@@ -54,6 +69,7 @@ function refit(s, slot) {
 }
 
 export function layoutAll() {
+  measure();
   const { surfaces } = store.state;
   for (const [id, v] of views) if (!surfaces.some((s) => s.id === id)) { v.el.remove(); views.delete(id); }
   surfaces.forEach((s, i) => { layout(s); views.get(s.id).el.style.zIndex = i; });
@@ -121,8 +137,8 @@ function drawOverlay() {
       .map((n, i) => `<button type="button" class="handle" data-i="${i}" aria-label="Ecke ${n}"></button>`).join('');
   }
   toPx(s.pts).forEach(([x, y], i) => {
-    const cx = Math.min(innerWidth - 14, Math.max(14, x)), cy = Math.min(innerHeight - 14, Math.max(14, y));
-    handles.children[i].style.transform = `translate(${cx}px,${cy}px)`;
+    const cx = Math.min(view.w - 14, Math.max(14, x)), cy = Math.min(view.h - 14, Math.max(14, y));
+    handles.children[i].style.transform = `translate(${cx}px,${cy}px) scale(${1 / view.k})`;
   });
 }
 
@@ -130,7 +146,7 @@ const okay = (pts) => isConvex(toPx(pts));
 
 function moveCorner(i, dx, dy, tag) {
   const s = current();
-  const pts = s.pts.map((p, k) => (k === i ? [p[0] + dx / innerWidth, p[1] + dy / innerHeight] : p));
+  const pts = s.pts.map((p, k) => (k === i ? [p[0] + dx / view.w, p[1] + dy / view.h] : p));
   if (okay(pts)) change(() => { s.pts = pts; }, { tag, what: 'geometry' });
 }
 
@@ -149,7 +165,7 @@ export function initGestures() {
   handles.addEventListener('pointermove', (e) => {
     if (!drag || drag.id !== e.pointerId || !current()) return;
     const k = ui.fine ? .15 : 1;
-    moveCorner(drag.i, (e.clientX - drag.x) * k, (e.clientY - drag.y) * k, drag.tag);
+    moveCorner(drag.i, (e.clientX - drag.x) / view.k * k, (e.clientY - drag.y) / view.k * k, drag.tag);
     drag.x = e.clientX; drag.y = e.clientY;
   });
   handles.addEventListener('keydown', (e) => {
@@ -169,14 +185,14 @@ export function initGestures() {
     if (id && !touches.size && id !== store.selected) { store.selected = id; emit(); }
     if (!touches.size) tag = 'body' + Date.now();
     overlay.setPointerCapture(e.pointerId);
-    touches.set(e.pointerId, [e.clientX, e.clientY]);
+    touches.set(e.pointerId, at(e));
     document.body.classList.add('dragging');
   });
   overlay.addEventListener('pointermove', (e) => {
     const s = current();
     if (!touches.has(e.pointerId) || !s) return;
     const before = [...touches.values()].slice(0, 2);
-    touches.set(e.pointerId, [e.clientX, e.clientY]);
+    touches.set(e.pointerId, at(e));
     const after = [...touches.values()].slice(0, 2);
     const mid = (l) => [l.reduce((a, p) => a + p[0], 0) / l.length, l.reduce((a, p) => a + p[1], 0) / l.length];
     const [m0, m1] = [mid(before), mid(after)];
@@ -190,7 +206,7 @@ export function initGestures() {
     const k = ui.fine ? .15 : 1, c = Math.cos(turn) * zoom, n = Math.sin(turn) * zoom;
     const pts = toPx(s.pts).map(([x, y]) => {
       const u = x - m0[0], v = y - m0[1];
-      return [(m0[0] + u * c - v * n + (m1[0] - m0[0]) * k) / innerWidth, (m0[1] + u * n + v * c + (m1[1] - m0[1]) * k) / innerHeight];
+      return [(m0[0] + u * c - v * n + (m1[0] - m0[0]) * k) / view.w, (m0[1] + u * n + v * c + (m1[1] - m0[1]) * k) / view.h];
     });
     if (okay(pts)) change(() => { s.pts = pts; }, { tag, what: 'geometry' });
   });

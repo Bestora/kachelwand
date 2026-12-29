@@ -35,14 +35,14 @@ function load() {
   return firstSetup();
 }
 
-export const store = { state: load(), selected: null, undo: [], listeners: new Set() };
+export const store = { state: load(), selected: null, undo: [], listeners: new Set(), remote: false };
 store.selected = store.state.surfaces.at(-1)?.id ?? null;
 
 export const current = () => store.state.surfaces.find((s) => s.id === store.selected) || null;
 export const emit = (what = 'all') => store.listeners.forEach((fn) => fn(what));
 
 let saveTimer, lastTag = '', lastAt = 0;
-const write = () => { clearTimeout(saveTimer); try { localStorage.setItem(KEY, JSON.stringify(store.state)); } catch { /* Speicher voll */ } };
+const write = () => { clearTimeout(saveTimer); if (store.remote) return; try { localStorage.setItem(KEY, JSON.stringify(store.state)); } catch { /* Speicher voll */ } };
 addEventListener('pagehide', write);
 document.addEventListener('visibilitychange', () => document.hidden && write());
 
@@ -66,6 +66,14 @@ export function undo() {
   store.state = JSON.parse(prev);
   lastTag = '';
   if (!current()) store.selected = store.state.surfaces.at(-1)?.id ?? null;
+  write();
+  emit();
+}
+
+/** Stand von der Gegenseite übernehmen, ohne ihn als eigene Änderung zu zählen. */
+export function adopt(state) {
+  store.state = state;
+  if (!current()) store.selected = state.surfaces.at(-1)?.id ?? null;
   write();
   emit();
 }

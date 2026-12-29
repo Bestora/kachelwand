@@ -9,3 +9,7 @@ Flächen über vier Ecken auf die Wand ziehen, optional als Kachelraster mit Fug
 - Offene Geräte laden neue Versionen selbst: `js/version.js` und `version.json` gemeinsam hochzählen.
 
 Tests: `npm test`. Lokal starten: `python3 -m http.server`.
+
+## Fernsteuerung
+
+`…/kachelwand/#fern=<privater Schlüssel>` öffnet dieselbe Oberfläche als Fernsteuerung. Die Übertragung läuft über öffentliche MQTT-Relays (`js/config.js`), Ende-zu-Ende verschlüsselt (ECDH + AES-GCM). Im Repo steht nur der öffentliche Schlüssel. Der private gehört nicht hierher.

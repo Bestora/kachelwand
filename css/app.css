@@ -7,7 +7,9 @@ html, body { height: 100%; overflow: hidden; background: #000; color: var(--text
 body { position: fixed; inset: 0; }
 button, input { font: inherit; color: inherit; }
 
-#stage, #overlay, #handles, #showLayer { position: fixed; inset: 0; width: 100%; height: 100%; }
+#world { position: fixed; left: 0; top: 0; transform-origin: 0 0; --k: 1; }
+#stage, #overlay, #handles { position: absolute; inset: 0; width: 100%; height: 100%; }
+#showLayer { position: fixed; inset: 0; }
 #stage { overflow: hidden; background: #000; }
 #stage * { pointer-events: none; }
 .surface { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
@@ -17,10 +19,10 @@ button, input { font: inherit; color: inherit; }
 .grid .surface { visibility: hidden; }
 
 #overlay { touch-action: none; }
-#overlay .body { fill: transparent; stroke: #fff; stroke-opacity: .35; stroke-width: 1.5; }
-#overlay .cell { fill: none; stroke: #fff; stroke-opacity: .5; stroke-width: 1; }
-#overlay .sel .body { stroke: var(--lamp); stroke-opacity: 1; stroke-width: 2; }
-.grid #overlay .cell { fill: #fff; fill-opacity: .22; stroke-opacity: 1; stroke-width: 2; }
+#overlay .body { fill: transparent; stroke: #fff; stroke-opacity: .35; stroke-width: calc(1.5px / var(--k)); }
+#overlay .cell { fill: none; stroke: #fff; stroke-opacity: .5; stroke-width: calc(1px / var(--k)); }
+#overlay .sel .body { stroke: var(--lamp); stroke-opacity: 1; stroke-width: calc(2px / var(--k)); }
+.grid #overlay .cell { fill: #fff; fill-opacity: .22; stroke-opacity: 1; stroke-width: calc(2px / var(--k)); }
 #handles { pointer-events: none; }
 .handle { position: absolute; left: -32px; top: -32px; width: 64px; height: 64px; background: none; border: 0; pointer-events: auto; touch-action: none; }
 .handle::before { content: ""; position: absolute; inset: 19px; border: 3px solid var(--lamp); border-radius: 50%; box-shadow: 0 0 0 2px #000; }
@@ -82,6 +84,12 @@ form { display: flex; gap: 6px; } form button { flex: none; }
 #showLayer { display: none; touch-action: none; }
 .show #showLayer { display: block; }
 .show #panel, .show #openPanel, .show #overlay, .show #handles { display: none; }
+#linkState { font-size: 15px; }
+.walls { display: grid; gap: 4px; }
+.remote { background: #15111c; }
+.remote.dragging #panel { opacity: 1; }
+.waiting #world { visibility: hidden; } .waiting .scroll, .waiting .go, .waiting header .btns { display: none; }
+@media (max-width: 700px) { .remote #panel { top: 40%; left: 0; width: 100%; max-width: none; padding-top: 0; } }
 #toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); max-width: 80vw; padding: 12px 18px; border-radius: 6px; background: var(--wall-2); opacity: 0; pointer-events: none; transition: opacity .25s; }
 #toast.on { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .media { animation: none; } #toast, #panel { transition: none; } }

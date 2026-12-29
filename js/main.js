@@ -1,12 +1,16 @@
-import { store, dropUnusedFiles } from './store.js';
+import { store, dropUnusedFiles, adopt } from './store.js';
 import { ui, layoutAll, tick, initGestures } from './stage.js';
 import { render, initPanel, toast } from './panel.js';
 import { VERSION } from './version.js';
+import { wallLink } from './link.js';
+import { startRemote } from './remote.js';
+
+const secret = new URLSearchParams(location.hash.slice(1)).get('fern');
 
 const body = document.body;
 const SHOW = 'kachelwand.show';
 const standalone = navigator.standalone || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
-let lock = null, lastTouch = Date.now();
+let link = null, lock = null, lastTouch = Date.now();
 
 async function stayAwake() {
   try { if (!lock || lock.released) lock = await navigator.wakeLock?.request('screen'); } catch { /* dann gilt die iPad-Einstellung */ }
@@ -18,6 +22,7 @@ function setShow(on) {
   localStorage.setItem(SHOW, on ? '1' : '');
   if (on) { ui.grid = false; stayAwake(); toast('Doppelt tippen zum Bearbeiten', 2500); }
   layoutAll(); render();
+  link?.report('state');
 }
 
 ui.start = () => {
@@ -44,15 +49,51 @@ document.addEventListener('visibilitychange', () => {
   document.querySelectorAll('video').forEach((v) => v.play().catch(() => {}));
 });
 
-store.listeners.add((what) => { layoutAll(); if (what === 'all') render(); });
+store.listeners.add((what) => { layoutAll(); if (what === 'all' && !ui.show) render(); });
 initGestures();
 initPanel();
 layoutAll();
 render();
 requestAnimationFrame(tick);
-if (localStorage.getItem(SHOW)) setShow(true);
-dropUnusedFiles().catch(() => {});
-navigator.storage?.persist?.().catch(() => {});
+if (secret) startRemote(secret, toast);
+else {
+  if (localStorage.getItem(SHOW)) setShow(true);
+  dropUnusedFiles().catch(() => {});
+  navigator.storage?.persist?.().catch(() => {});
+  startWall().catch(() => { ui.link = 'Fernsteuerung: geht in diesem Browser nicht'; render(); });
+}
+
+async function startWall() {
+  let applied = 0, known = JSON.stringify(store.state), timer;
+  const ipad = /iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const status = (on) => {
+    ui.link = on ? `Fernsteuerung: bereit${link ? ', Kennung ' + link.id : ''}` : 'Fernsteuerung: keine Verbindung';
+    const el = document.getElementById('linkState'); if (el) el.textContent = ui.link;
+  };
+  status(false);
+  let online = false;
+  link = await wallLink({
+    onState: (on) => { online = on; status(on); },
+    describe: (full) => ({ size: [innerWidth, innerHeight], show: ui.show, device: ipad ? 'iPad' : 'Browser', version: VERSION, applied, ...(full && { state: store.state }) }),
+    onCommand: (cmd) => {
+      if (cmd.kind === 'reload') return location.reload();
+      if (cmd.kind !== 'state' || cmd.ts <= applied || !Array.isArray(cmd.state?.surfaces)) return;
+      applied = cmd.ts;
+      known = JSON.stringify(cmd.state);
+      if (known !== JSON.stringify(store.state)) adopt(cmd.state);
+      if (cmd.show !== ui.show) setShow(cmd.show);
+      link.report('alive');
+    },
+  });
+  status(online);
+  store.listeners.add(() => {
+    if (JSON.stringify(store.state) === known) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => { known = JSON.stringify(store.state); link.report('state'); }, 250);
+  });
+  let sizer;
+  addEventListener('resize', () => { clearTimeout(sizer); sizer = setTimeout(() => link.report('state'), 400); });
+}
 
 // Das iPad hängt unbeaufsichtigt: Neue Versionen holt es sich selbst und läuft danach weiter.
 navigator.serviceWorker?.register('sw.js').catch(() => {});

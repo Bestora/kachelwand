@@ -52,6 +52,12 @@ function itemRow(i, idx, s) {
     </div>` : ''}</li>`;
 }
 
+function remoteHead(r) {
+  const list = Object.entries(r.walls);
+  return `<p id="linkState">${esc(r.status)}</p>${list.length > 1 || (list.length && !r.active) ? `<div class="walls">${list.map(([id, w]) =>
+    `<button type="button" data-wall="${id}" aria-pressed="${id === r.active}">${esc(w.label)}</button>`).join('')}</div>` : ''}`;
+}
+
 export function render() {
   const s = current();
   const top = panel.querySelector('.scroll')?.scrollTop || 0;
@@ -59,8 +65,10 @@ export function render() {
   document.body.classList.toggle('grid', ui.grid);
   const many = s && s.cols * s.rows > 1;
   panel.innerHTML = `<header>
-    <button type="button" class="go" data-act="show">Show starten</button>
-    <div class="btns"><button type="button" data-act="undo" ${store.undo.length ? '' : 'disabled'}>Rückgängig</button><button type="button" data-act="side">Seite wechseln</button><button type="button" data-act="hide">Ausblenden</button></div>
+    ${ui.remote ? remoteHead(ui.remote) : ''}
+    <button type="button" class="go" data-act="show">${ui.remote?.show ? 'Show beenden' : 'Show starten'}</button>
+    <div class="btns"><button type="button" data-act="undo" ${store.undo.length ? '' : 'disabled'}>Rückgängig</button><button type="button" data-act="side">Seite wechseln</button>${ui.remote ? '' : '<button type="button" data-act="hide">Ausblenden</button>'}</div>
+    ${ui.remote ? '' : `<p id="linkState">${ui.link}</p>`}
   </header><div class="scroll">
   <section><h2>Flächen</h2><div class="shapes">${store.state.surfaces.map((x) =>
     `<button type="button" data-surface="${x.id}" aria-pressed="${x === s}">${shape(x)}<span>${esc(x.name)}</span></button>`).join('')}
@@ -70,7 +78,7 @@ export function render() {
   ${s ? `<section><h2>Inhalt</h2>
     ${s.items.length ? `<ol class="items">${s.items.map((i, k) => itemRow(i, k, s)).join('')}</ol>` : '<p>Diese Fläche ist leer. Füge ein Bild, einen Link oder ein Muster hinzu.</p>'}
     <form data-form="url"><input type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" name="url" placeholder="Link zu Bild, GIF, Video, YouTube" aria-label="Link"><button>Hinzufügen</button></form>
-    <div class="btns"><button type="button" data-act="file">Vom iPad wählen</button><button type="button" data-act="text">Laufschrift</button></div>
+    <div class="btns">${ui.remote ? '' : '<button type="button" data-act="file">Vom iPad wählen</button>'}<button type="button" data-act="text">Laufschrift</button></div>
     <div class="visuals">${Object.entries(VISUALS).map(([k, v]) => `<button type="button" data-visual="${k}"><canvas width="96" height="64"></canvas><span>${v.name}</span></button>`).join('')}</div>
     ${s.items.length > 1 ? slider('Wechsel alle', 'every', s.every, 0, 120, 1, FORMAT.every(s.every)) : ''}
     ${many ? `<h3>Verteilung auf die Kacheln</h3>${seg('spread', s.spread, [['span', 'Über alle'], ['same', 'Alle gleich'], ['columns', 'Spalten'], ['checker', 'Schachbrett']])}` : ''}
@@ -135,11 +143,12 @@ export function initPanel() {
     if (!b) return;
     const d = b.dataset;
     if (d.act) acts[d.act]();
+    else if (d.wall) ui.remote.choose(d.wall);
     else if (d.surface) { store.selected = d.surface; openItem = null; emit(); }
     else if (d.item) {
       openItem = openItem === d.item ? null : d.item;
       const s = current(), k = s.items.findIndex((i) => i.id === d.item);
-      if (openItem) change(() => { s.at = k; }, { tag: 'at' }); else render();
+      if (openItem) change(() => { s.at = k; }, { tag: "at" }); else render();
     } else if (d.set) {
       const [o, k] = target(d.set);
       change(() => { o[k] = k === 'aspect' ? +d.v : d.v; });

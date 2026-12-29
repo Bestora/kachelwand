@@ -1,0 +1,79 @@
+// Fernsteuerung: dieselbe Oberfläche, aber der Stand kommt vom iPad und Änderungen gehen dorthin.
+import { store, adopt } from './store.js';
+import { ui, layoutAll } from './stage.js';
+import { render } from './panel.js';
+import { remoteLink } from './link.js';
+
+const PIN = 'kachelwand.wall';
+
+export async function startRemote(secret, toast) {
+  store.remote = true;
+  store.undo = [];
+  document.body.classList.add('remote', 'waiting');
+  const r = ui.remote = { status: 'Suche die Wand …', walls: {}, active: null, size: null, show: false };
+  let known = '', editedAt = 0, sentAt = 0, timer = null, link = null, relay = false, want = null;
+  let pinned = localStorage.getItem(PIN);
+
+  const paint = () => { const el = document.getElementById('linkState'); if (el) el.textContent = r.status; };
+  const status = () => {
+    const w = r.walls[r.active];
+    r.status = !relay ? 'Keine Verbindung zum Relay. Prüfe dein Netz.'
+      : !w ? (Object.keys(r.walls).length ? 'Welche Wand willst du steuern?' : 'Suche die Wand … Die Seite muss auf dem iPad offen sein.')
+      : Date.now() - w.at > 40000 ? `${w.device} antwortet nicht mehr. Ist die Seite dort noch offen?`
+      : sentAt > w.applied + 1500 && Date.now() - sentAt > 2500 ? 'Wird übertragen …' : `Verbunden mit ${w.device} (${r.active})`;
+    paint();
+  };
+
+  const take = (w) => {
+    r.size = w.size; r.show = w.show;
+    known = JSON.stringify(w.state);
+    adopt(structuredClone(w.state));
+  };
+  r.choose = (id) => {
+    r.active = id; pinned = id;
+    localStorage.setItem(PIN, id);
+    document.body.classList.remove('waiting');
+    store.undo = [];
+    take(r.walls[id]); status(); render();
+  };
+
+  const push = () => {
+    timer = null;
+    if (!r.active) return;
+    known = JSON.stringify(store.state);
+    sentAt = Date.now();
+    link.command(r.active, { kind: 'state', state: store.state, show: r.show });
+  };
+  const queue = () => { editedAt = Date.now(); timer ??= setTimeout(push, 90); };
+
+  store.listeners.add(() => { if (r.active && JSON.stringify(store.state) !== known) queue(); });
+  ui.start = () => { r.show = !r.show; want = { show: r.show, at: Date.now() }; queue(); render(); };
+  ui.onError = (item) => { if (!item.src.startsWith('idb:')) toast(`„${item.name}“ lädt hier nicht. Prüfe den Link.`); };
+
+  try {
+    link = await remoteLink(secret, {
+      onState: (on) => { relay = on; status(); },
+      onWall: (id, info) => {
+        const old = r.walls[id];
+        const w = r.walls[id] = { ...old, ...info, at: Date.now(), label: `${info.device} ${info.size.join('×')}${info.show ? ', Show läuft' : ''} (${id})` };
+        const idle = Date.now() - editedAt > 1500;
+        if (r.active === id) {
+          if (idle && info.kind === 'state') take(w);
+          else if (idle && r.show !== info.show && !(want && Date.now() - want.at < 4000)) { r.show = info.show; render(); }
+        } else if (!old) render();
+        if (!r.active && w.state && id === pinned) r.choose(id);
+        status();
+      },
+    });
+  } catch { r.status = 'Dieser Link ist ungültig. Öffne den vollständigen Fernsteuerungs-Link.'; paint(); return; }
+
+  // Meldet sich genau eine Wand, direkt verbinden. Bei mehreren entscheidet die Person.
+  setInterval(() => {
+    for (const [id, w] of Object.entries(r.walls)) if (id !== r.active && Date.now() - w.at > 40000) { delete r.walls[id]; render(); }
+    const ids = Object.keys(r.walls).filter((id) => r.walls[id].state);
+    if (!r.active) { if (ids.length === 1) r.choose(ids[0]); else link.ping(); }
+    status();
+  }, 3000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) link.ping(); });
+  layoutAll(); render();
+}
