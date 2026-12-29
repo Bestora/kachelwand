@@ -1,7 +1,7 @@
 import { store, current, change, emit } from './store.js';
 import { homography, project, toCss, isConvex, baseSize, tileRects, itemIndex } from './geometry.js';
 import { createLayer, fitLayer } from './content.js';
-import { visualFor } from './visuals.js';
+import { visualFor, paint } from './visuals.js';
 
 const stage = document.getElementById('stage');
 const overlay = document.getElementById('overlay');
@@ -112,7 +112,7 @@ export function tick(ms) {
       const source = drawn.get(item.id);
       if (source) { g.drawImage(source, 0, 0, canvas.width, canvas.height); continue; }
       if (!v.states.has(key)) v.states.set(key, {});
-      visualFor(item).draw(g, canvas.width, canvas.height, t, item.colors, v.states.get(key), item);
+      paint(visualFor(item), g, canvas.width, canvas.height, t, item.colors, v.states.get(key), item);
       drawn.set(item.id, canvas);
     }
   }

@@ -12,4 +12,8 @@ Tests: `npm test`. Lokal starten: `python3 -m http.server`.
 
 ## Fernsteuerung
 
-`…/kachelwand/#fern=<privater Schlüssel>` öffnet dieselbe Oberfläche als Fernsteuerung. Die Übertragung läuft über öffentliche MQTT-Relays (`js/config.js`), Ende-zu-Ende verschlüsselt (ECDH + AES-GCM). Im Repo steht nur der öffentliche Schlüssel. Der private gehört nicht hierher.
+`…/kachelwand/#fern=<privater Schlüssel>` öffnet dieselbe Oberfläche als Fernsteuerung. Die Übertragung läuft über öffentliche MQTT- und Nostr-Relays (`js/config.js`), Ende-zu-Ende verschlüsselt (ECDH + AES-GCM). Im Repo steht nur der öffentliche Schlüssel. Der private gehört nicht hierher.
+
+## Motive und Grafiken
+
+Eigene Motive liegen in `js/visuals/`. Die Grafiken in `assets/ctfl/` und der Schriftzug stammen vom Chaostreff Flensburg / CCC Flensburg e. V.: [website](https://github.com/chaostreff-flensburg/website) und [digital-signage](https://github.com/chaostreff-flensburg/digital-signage) (MIT). Das Schwammhirn kommt aus [badge-schwammintelligenz](https://github.com/chaostreff-flensburg/badge-schwammintelligenz). `js/vendor/secp256k1.js` ist [noble-secp256k1](https://github.com/paulmillr/noble-secp256k1) (MIT).

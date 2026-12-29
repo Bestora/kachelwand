@@ -1,8 +1,9 @@
-// Verbindung zwischen Wand (iPad) und Fernsteuerung über öffentliche MQTT-Relays.
+// Verbindung zwischen Wand (iPad) und Fernsteuerung über öffentliche Relays (MQTT, dazu Nostr auf Port 443).
 // Beide leiten per ECDH denselben AES-Schlüssel ab. Relays sehen nur verschlüsselte Daten,
 // und nur wer den privaten Teil aus dem Link hat, kann eine Wand steuern.
-import { REMOTE_PUB, CHANNEL, RELAYS } from './config.js';
+import { REMOTE_PUB, CHANNEL, RELAYS, NOSTR } from './config.js';
 import { connect } from './mqtt.js';
+import { connect as connectNostr } from './nostr.js';
 
 const EC = { name: 'ECDH', namedCurve: 'P-256' };
 const b64 = (buf) => { let s = ''; for (const b of new Uint8Array(buf)) s += String.fromCharCode(b); return btoa(s); };
@@ -30,11 +31,15 @@ async function unseal(key, to, { iv, data }) {
 }
 
 function open(topics, onMessage, onState) {
-  const relays = RELAYS.map((url) => connect(url, topics, (t, text) => {
+  const receive = (t, text) => {
     let msg; try { msg = JSON.parse(text); } catch { return; }
     onMessage(t, msg).catch(() => {}); // Fremdes oder nicht entschlüsselbares ignorieren
-  }, () => onState(relays.some((r) => r.ready))));
-  return (topic, msg) => relays.forEach((r) => r.send(topic, JSON.stringify(msg)));
+  };
+  const relays = [];
+  const state = () => onState(relays.some((r) => r.ready));
+  RELAYS.forEach((url) => relays.push(connect(url, topics, receive, state)));
+  relays.push(connectNostr(NOSTR, topics, receive, state));
+  return (topic, msg, kind) => relays.forEach((r) => r.send(topic, JSON.stringify(msg), kind));
 }
 
 export async function wallLink({ onCommand, onState, describe }) {
@@ -47,7 +52,7 @@ export async function wallLink({ onCommand, onState, describe }) {
   const pub = { x: me.x, y: me.y }, id = wallId(pub);
   const key = await shared(await importPriv(me), REMOTE_PUB);
   let last = 0;
-  const report = async (kind) => send(`${CHANNEL}/w`, { pub, ...(await seal(key, 'remote', { kind, ...describe(kind === 'state') })) });
+  const report = async (kind) => send(`${CHANNEL}/w`, { pub, ...(await seal(key, 'remote', { kind, ...describe(kind === 'state') })) }, kind);
   const send = open([`${CHANNEL}/ping`, `${CHANNEL}/r/${id}`], async (topic, msg) => {
     if (topic.endsWith('/ping')) {
       if (Date.now() - last > 1000) { last = Date.now(); await report('state'); }

@@ -1,15 +1,10 @@
 // Jedes Muster: draw(ctx, w, h, t, colors, state, item). state bleibt je Fläche und Inhalt erhalten.
 
-const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-const fill = (g, w, h, c) => { g.fillStyle = c; g.fillRect(0, 0, w, h); };
-const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
-function noise(x, y) {
-  const xi = Math.floor(x), yi = Math.floor(y), u = x - xi, v = y - yi;
-  const a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v);
-  const top = hash(xi, yi) * (1 - a) + hash(xi + 1, yi) * a;
-  const bot = hash(xi, yi + 1) * (1 - a) + hash(xi + 1, yi + 1) * a;
-  return top * (1 - b) + bot * b;
-}
+import { rgb, fill, hash, noise } from './visuals/kit.js';
+import kueste from './visuals/kueste.js';
+import treff from './visuals/treff.js';
+import labor from './visuals/labor.js';
+import norden from './visuals/norden.js';
 
 /** Rechnet pro Pixel in kleiner Auflösung und zieht das Ergebnis groß. */
 function pixels(g, w, h, st, short, smooth, fn) {
@@ -26,7 +21,7 @@ function pixels(g, w, h, st, short, smooth, fn) {
   g.drawImage(st.c, 0, 0, w, h);
 }
 
-export const VISUALS = {
+const BASIC = {
   rings: { name: 'Ringe', colors: ['#5d5470', '#fff0d2'], draw(g, w, h, t, [a, b]) {
     fill(g, w, h, a);
     const R = Math.min(w, h) * .46, gap = R / 3.5;
@@ -133,6 +128,9 @@ export const VISUALS = {
   solid: { name: 'Farbe', colors: ['#000000', '#000000'], single: true, draw(g, w, h, t, [a]) { fill(g, w, h, a); } },
 };
 
+export const GROUPS = [['Flensburg und Küste', { ...treff, ...kueste, ...norden, ...labor }], ['Muster', BASIC]];
+export const VISUALS = Object.assign({}, ...GROUPS.map(([, v]) => v));
+
 export const TEXT = { name: 'Laufschrift', colors: ['#000000', '#ffb75e'], draw(g, w, h, t, [a, b], st, item) {
   fill(g, w, h, a);
   const text = (item.src || ' ') + '     ';
@@ -143,3 +141,10 @@ export const TEXT = { name: 'Laufschrift', colors: ['#000000', '#ffb75e'], draw(
 } };
 
 export const visualFor = (item) => (item.type === 'text' ? TEXT : VISUALS[item.src] || VISUALS.solid);
+
+/** Ein Fehler in einem Muster darf nie die ganze Show anhalten. */
+export function paint(v, g, w, h, t, colors, st, item) {
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  try { v.draw(g, w, h, t, colors, st, item); }
+  catch (e) { if (!st.failed) { st.failed = true; console.error(v.name, e); } }
+}

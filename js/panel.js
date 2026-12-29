@@ -1,5 +1,5 @@
 import { store, current, change, undo, emit, makeItem, makeSurface, saveFile, uid } from './store.js';
-import { VISUALS, TEXT, visualFor } from './visuals.js';
+import { VISUALS, GROUPS, TEXT, visualFor, paint } from './visuals.js';
 import { resolveUrl } from './content.js';
 import { ui, layoutAll } from './stage.js';
 
@@ -79,7 +79,7 @@ export function render() {
     ${s.items.length ? `<ol class="items">${s.items.map((i, k) => itemRow(i, k, s)).join('')}</ol>` : '<p>Diese Fläche ist leer. Füge ein Bild, einen Link oder ein Muster hinzu.</p>'}
     <form data-form="url"><input type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" name="url" placeholder="Link zu Bild, GIF, Video, YouTube" aria-label="Link"><button>Hinzufügen</button></form>
     <div class="btns">${ui.remote ? '' : '<button type="button" data-act="file">Vom iPad wählen</button>'}<button type="button" data-act="text">Laufschrift</button></div>
-    <div class="visuals">${Object.entries(VISUALS).map(([k, v]) => `<button type="button" data-visual="${k}"><canvas width="96" height="64"></canvas><span>${v.name}</span></button>`).join('')}</div>
+    ${GROUPS.map(([title, list]) => `<h3>${title}</h3><div class="visuals">${Object.entries(list).map(([k, v]) => `<button type="button" data-visual="${k}"><canvas width="192" height="128"></canvas><span>${v.name}</span></button>`).join('')}</div>`).join('')}
     ${s.items.length > 1 ? slider('Wechsel alle', 'every', s.every, 0, 120, 1, FORMAT.every(s.every)) : ''}
     ${many ? `<h3>Verteilung auf die Kacheln</h3>${seg('spread', s.spread, [['span', 'Über alle'], ['same', 'Alle gleich'], ['columns', 'Spalten'], ['checker', 'Schachbrett']])}` : ''}
   </section>
@@ -94,9 +94,21 @@ export function render() {
   </section>` : '<section><p>Tippe auf „Neue Fläche“, um loszulegen.</p></section>'}</div>`;
   panel.querySelector('.scroll').scrollTop = top;
   panel.querySelectorAll('[data-visual]').forEach((b) => {
-    const v = VISUALS[b.dataset.visual];
-    v.draw(b.querySelector('canvas').getContext('2d'), 96, 64, 7.3, v.colors, {});
+    b.querySelector('canvas').getContext('2d').drawImage(thumb(b.dataset.visual), 0, 0);
   });
+}
+
+// Vorschaubilder nur einmal zeichnen; ein zweites Mal später, wenn Grafiken geladen sind.
+const thumbs = new Map();
+function thumb(key) {
+  if (!thumbs.has(key)) {
+    const c = document.createElement('canvas'), v = VISUALS[key];
+    c.width = 192; c.height = 128;
+    const draw = () => paint(v, c.getContext('2d'), 192, 128, 40003, v.colors, {}, {});
+    draw(); thumbs.set(key, c);
+    setTimeout(() => { draw(); panel.querySelector(`[data-visual="${key}"] canvas`)?.getContext('2d').drawImage(c, 0, 0); }, 1500);
+  }
+  return thumbs.get(key);
 }
 
 function addItem(item) {
