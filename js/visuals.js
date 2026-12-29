@@ -6,6 +6,7 @@ import treff from './visuals/treff.js';
 import labor from './visuals/labor.js';
 import norden from './visuals/norden.js';
 import muster from './visuals/muster.js';
+import congress from './visuals/congress.js';
 import runner from './visuals/runner.js';
 import pfeile from './visuals/pfeile.js';
 
@@ -14,7 +15,7 @@ const BASIC = {
   solid: { name: 'Farbe', colors: ['#000000', '#000000'], single: true, draw(g, w, h, t, [a]) { fill(g, w, h, a); } },
 };
 
-export const GROUPS = [['Flensburg', { ...treff, ...runner, ...kueste, ...norden, ...labor }], ['Pfeile', pfeile], ['Muster', BASIC]];
+export const GROUPS = [['40C3', congress], ['Flensburg', { ...treff, ...runner, ...kueste, ...norden, ...labor }], ['Pfeile', pfeile], ['Muster', BASIC]];
 export const VISUALS = Object.assign({}, ...GROUPS.map(([, v]) => v));
 
 export const TEXT = { name: 'Laufschrift', colors: ['#000000', '#ffb75e'], draw(g, w, h, t, [a, b], st, item) {

@@ -188,7 +188,7 @@ function setCells(s, what) {
   if (what?.id) s.pool = [...(s.pool || []), what];
   tidy(s);
 }
-ui.onPick = (key) => { if (!ui.cells.delete(key)) ui.cells.add(key); tab = 'look'; if (group === 'Szenen') group = GROUPS[0][0]; layoutAll(); render(); };
+ui.onPick = (key) => { if (!ui.cells.delete(key)) ui.cells.add(key); tab = 'look'; if (group === 'Szenen') group = 'Flensburg'; layoutAll(); render(); };
 
 function addItem(item) {
   const s = current();

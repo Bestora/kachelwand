@@ -3,6 +3,7 @@ import { VISUALS } from './visuals.js';
 import { makeItem } from './store.js';
 
 export const SCENES = {
+  congress: { name: '40C3', flat: ['c3kurs'], tiles: ['c3logo', 'c3buerger', 'c3rohrpost', 'c3zeitreise'], spread: 'columns', every: 25 },
   hafen: { name: 'Hafen', flat: ['foerde'], tiles: ['leuchtturm', 'foerde', 'ctfl', 'loetschirm'], spread: 'columns', every: 25 },
   schwamm: { name: 'Schwammhirn', flat: ['schwammhirn'], tiles: ['hirnflut', 'schwammhirn'], spread: 'checker', every: 0 },
   meer: { name: 'Unter Wasser', flat: ['hirnflut'], tiles: ['unterwasser'], spread: 'span', every: 0 },

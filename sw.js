@@ -1,8 +1,8 @@
 // Die App kommt immer vollständig aus einem Paket je Version. Ein neues Paket gilt erst,
 // wenn alle Dateien geladen sind; vorher läuft das alte weiter. So startet sie auch offline.
-const VERSION = '12';
+const VERSION = '13';
 const CACHE = 'kachelwand-' + VERSION, IMAGES = 'bilder';
-const SHELL = ['./', 'app.html', 'app.js?v=12', 'css/app.css?v=12', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png',
+const SHELL = ['./', 'app.html', 'app.js?v=13', 'css/app.css?v=13', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png',
   'assets/ctfl/schwammhirn.svg', 'assets/ctfl/ctfl-logo.svg'];
 
 self.addEventListener('install', (e) => {
