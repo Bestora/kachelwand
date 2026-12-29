@@ -17,10 +17,10 @@ const F = 6, SZ = 2.5, EDGE = 2.25, BOSS_Z = SZ + 4.1, BOSS = 1.25, BITES = 30;
 const way = (u) => V * (u - RAMP * area((u - STOP) / RAMP) + RAMP * area((u - GO) / RAMP));
 const LEN = way(R), BOSS_AT = way(STOP + RAMP) + BOSS_Z - SZ;
 /** So viele Möwen werden für die Zahl n gezeichnet */
-const shown = (n) => (n <= 60 ? n : min(110, 60 + (n - 60) * .16));
+const shown = (n) => (n <= 50 ? n : min(90, 50 + (n - 50) * .2));
 
 const add = (v, l = '+' + v) => ({ l, f: (n) => n + v }), mul = (v, l = '×' + v) => ({ l, f: (n) => n * v });
-const sub = (v) => ({ l: '−' + v, f: (n) => max(1, n - v) }), div = (v, l = ':' + v) => ({ l, f: (n) => max(1, ceil(n / v)) });
+const sub = (v) => ({ bad: 1, l: '−' + v, f: (n) => max(1, n - v) }), div = (v, l = ':' + v) => ({ bad: 1, l, f: (n) => max(1, ceil(n / v)) });
 const PLUS = [add(10), add(15), add(23), add(42), add(16, '+0x10'), mul(2), mul(3), mul(2, '<<1'), mul(2), add(30)];
 const MINUS = [sub(5), sub(10), sub(23), div(2), div(3), div(2, '>>1'), sub(42), div(2)];
 const start = (r) => 1 + floor(hash(r, 1) * 9);
@@ -117,7 +117,7 @@ function schwarm(g, w, h, t, [a, b], st) {
   const r = floor(t / R), u = t - r * R, hz = h * .17, unit = min(w * .212, h * .2), cx = w / 2, lw = max(1, min(w, h) * .008);
   // Zwischenspeicher: Runden und Figuren
   if (st.key !== `${w}|${h}|${b}`) {
-    st.key = `${w}|${h}|${b}`; st.plans = new Map(); st.labels = new Map(); st.bite = null;
+    st.key = `${w}|${h}|${b}`; st.plans = new Map(); st.labels = new Map(); st.digits = new Map(); st.bite = null;
     const s = max(14, unit * .8);
     st.gulls = Array.from({ length: 8 }, (_, i) => { const c = canvas(s * 1.04, s * .8), k = c.getContext('2d'); k.translate(c.width / 2, s * .45); k.scale(s, s); gull(k, sin(i / 8 * TAU), b); return c; });
     const sprite = (sw, sh, ox, oy, m, f) => { const c = canvas(sw * m, sh * m), k = c.getContext('2d'); k.lineJoin = k.lineCap = 'round'; k.scale(m, m); k.translate(ox, oy); f(k); return { c, sw, sh, ox, oy }; };
@@ -141,15 +141,25 @@ function schwarm(g, w, h, t, [a, b], st) {
   const trace = (pts) => { pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); };
   const quad = (c, pts, l = 0) => { g.beginPath(); trace(pts); g.fillStyle = c; g.fill(); if (l) { g.strokeStyle = INK; g.lineWidth = l; g.stroke(); } };
   const strip = (x0, x1, z0, z1) => [P(x0, 0, z0), P(x0, 0, z1), P(x1, 0, z1), P(x1, 0, z0)];
-  const text = (str, x, y, fs, c) => { g.font = `700 ${fs}px ${FONT}`; g.lineWidth = fs * .24; g.strokeStyle = INK; g.strokeText(str, x, y); g.fillStyle = c; g.fillText(str, x, y); };
+  /** Zahl aus fertigen Ziffernbildern: erst alle Umrisse, dann die Füllung; k mischt Farbe c über Weiß */
+  const number = (str, x, y, fs, c, k = 1) => {
+    const res = min(110, max(12, unit * 1.1)), z = fs / res, one = (ch, col) => {
+      const key = ch + col; let o = st.digits.get(key);
+      if (!o) { o = canvas(res, res * 1.3); const q = o.getContext('2d'); q.font = `700 ${res}px ${FONT}`; q.textAlign = 'center'; q.textBaseline = 'middle'; q.lineJoin = 'round'; o.adv = q.measureText(ch).width; if (col === INK) { q.lineWidth = res * .24; q.strokeStyle = INK; q.strokeText(ch, res / 2, res * .65); } else { q.fillStyle = col; q.fillText(ch, res / 2, res * .65); } st.digits.set(key, o); }
+      return o;
+    };
+    const sum = [...str].reduce((v, ch) => v + one(ch, INK).adv, 0) * z;
+    const row = (col, m) => { g.globalAlpha = m; let X = x - sum / 2; for (const ch of str) { const o = one(ch, col), v = o.adv * z; g.drawImage(o, X + v / 2 - fs / 2, y - fs * .65, o.width * z, o.height * z); X += v; } };
+    row(INK, 1); if (k < 1) row(WHITE, 1); if (k > 0) row(c, k); g.globalAlpha = 1;
+  };
   /** Feste Beschriftung aus dem Zwischenspeicher, in Größe fs um (x, y) */
-  const label = (str, x, y, fs, res) => {
-    let c = st.labels.get(str);
+  const label = (str, x, y, fs, res, col = WHITE) => {
+    let c = st.labels.get(str + (col === WHITE ? '' : col));
     if (!c) {
       if (st.labels.size > 40) st.labels.clear();
       const f = `700 ${res}px ${FONT}`, m = document.createElement('canvas').getContext('2d'); m.font = f;
       c = canvas(m.measureText(str).width + res * .3, res * 1.3); const k = c.getContext('2d'); k.font = f; k.textAlign = 'center'; k.textBaseline = 'middle'; k.lineJoin = 'round';
-      k.lineWidth = res * .24; k.strokeStyle = INK; k.strokeText(str, c.width / 2, c.height / 2); k.fillStyle = WHITE; k.fillText(str, c.width / 2, c.height / 2); c.res = res; st.labels.set(str, c);
+      k.lineWidth = res * .24; k.strokeStyle = INK; k.strokeText(str, c.width / 2, c.height / 2); k.fillStyle = col; k.fillText(str, c.width / 2, c.height / 2); c.res = res; st.labels.set(str + (col === WHITE ? '' : col), c);
     }
     const W = c.width * fs / c.res, H = c.height * fs / c.res; g.drawImage(c, x - W / 2, y - H / 2, W, H); return W;
   };
@@ -164,7 +174,7 @@ function schwarm(g, w, h, t, [a, b], st) {
   for (let i = 0, n = ceil(w / unit / 2.6) + 1; i < n; i++) { const x = ((i * 2.6 + hash(i, 4) + t * .03) % (n * 2.6) - 1) * unit, y = hz * (.5 + .3 * hash(i, 5)), c = unit * .2; for (const [dx, k] of [[-1.3, .6], [0, 1], [1.3, .7]]) { g.moveTo(x + dx * c + c * k, y); g.arc(x + dx * c, y, c * k, 0, TAU); } }
   g.fill();
   const far = cx - cam * unit * .12;
-  g.fillStyle = '#2fa84f'; g.beginPath(); g.moveTo(far - unit * 9, hz + 1); for (let i = 0; i <= 18; i++) g.lineTo(far + (i - 9) * unit, hz - unit * (.1 + .16 * hash(i, 8)) * (i > 9 && i < 13 ? .2 : 1)); g.lineTo(far + unit * 9, hz + 1); g.fill();
+  g.fillStyle = '#2fa84f'; g.beginPath(); const hills = ceil(cx / unit) + 2; g.moveTo(far - unit * hills, hz + 1); for (let i = 9 - hills; i <= 9 + hills; i++) g.lineTo(far + (i - 9) * unit, hz - unit * (.1 + .16 * hash(i, 8)) * (i > 9 && i < 13 ? .2 : 1)); g.lineTo(far + unit * hills, hz + 1); g.fill();
   g.save(); g.translate(far + unit * 1.45, hz + unit * .03); g.scale(unit * .72, unit * .72); g.drawImage(st.tower.c, -.25, -1.09, .5, 1.32); g.restore();
 
   // Türkise See
@@ -207,7 +217,7 @@ function schwarm(g, w, h, t, [a, b], st) {
   for (const k of [r + 1, r]) for (const e of get(k).gates) {
     const z = k * LEN + way(e.t) - s + SZ, age = (t - k * R) - e.t; if (z > 46 || age > .75) continue;
     put(z, () => [-1, 1].forEach((side) => {
-      const op = e.ops[side < 0 ? 0 : 1], n = e.n0, c = op.f(n) >= n ? GOOD : BAD, mine = side === e.side;
+      const op = e.ops[side < 0 ? 0 : 1], c = op.bad ? BAD : GOOD, mine = side === e.side;
       const x0 = side < 0 ? -2.14 : .06, x1 = x0 + 2.08, H = 1.55, q = F / (z + F), l = max(.7, lw * 1.5 * q);
       if (age > 0 && mine) { // gewähltes Tor zerspringt
         g.fillStyle = c; g.strokeStyle = INK; g.lineWidth = l; const p = age / .75;
@@ -220,7 +230,7 @@ function schwarm(g, w, h, t, [a, b], st) {
       g.fillStyle = mix(c, WHITE, .55); g.fillRect(A[0], C[1], C[0] - A[0], (A[1] - C[1]) * .12);
       g.strokeStyle = INK; g.lineWidth = l; g.strokeRect(A[0], C[1], C[0] - A[0], A[1] - C[1]);
       for (const x of [x0, x1]) { const o = P(x, 0, z), p = P(x, y + .22 * fold, z), m = unit * .07 * q; g.fillStyle = WHITE; g.beginPath(); g.roundRect(p[0] - m, p[1], m * 2, o[1] - p[1], m); g.fill(); g.stroke(); }
-      const fs = unit * q * min(1, 2.05 / (.64 * op.l.length + .3)); if (fs < 4) return;
+      const fs = unit * q * min(1, 2.05 / (.64 * op.l.length + .3)); if (fs < 2) return;
       g.save(); g.translate((A[0] + C[0]) / 2, (A[1] + C[1]) / 2); g.scale(1, fold); label(op.l, 0, fs * .05, fs, max(12, unit * .9)); g.restore();
     }));
   }
@@ -292,12 +302,12 @@ function schwarm(g, w, h, t, [a, b], st) {
   items.sort((p, q) => q[0] - p[0]); for (const [, f] of items) f();
 
   // Zahlen: Schwarm, Gegner, Veränderung
-  const big = max(unit * .66, min(w, h) * .13), hit = ev ? max(0, 1 - (u - ev.t) / .9) : 0, up = n1 >= n0;
+  const big = max(unit * .66, min(w, h) * .13), hit = ev ? max(0, 1 - (u - ev.t) / .9) : 0, up = n1 > n0;
   const [nx, ny] = P(X0, 0, SZ - .178 * sqrt(bird) * gs), nfs = big * (1 + .35 * hit * (up ? 1 : -.4)), base = min(ny + big * .75, (h * .985 - h * .52) / zoom + h * .52 - big * .6), shake = up ? 0 : sin(u * 26) * hit * big * .12;
-  text(String(count), nx + shake, base, nfs, hit > 0 && !flown ? mix(WHITE, up ? GOOD : BAD, min(1, hit * 2)) : WHITE);
-  const say = (str, x, y, v, c, fs) => { if (v <= 0 || v >= 1) return; const k = back(v * 5) * (1 - ease((v - .75) / .25)); if (k > .05) { g.save(); g.translate(x, y - v * big * .5); g.rotate(-.07); g.scale(k, k); text(str, 0, 0, fs, c); g.restore(); } };
-  if (ev) say(ev.wrong ? ['Schiet!', 'Nee!', 'Och nö!'][floor(hash(r, ev.t) * 3)] : ['Jo!', 'Moin!', 'Läuft!'][floor(hash(r, ev.t) * 3)], cx - (nx - cx) * .8, base - big * .6, (u - ev.t - .1) / 1.3, ev.wrong ? BAD : GOOD, big * .72);
-  if (u < R - 1 && eaten < 1) { const z = r * LEN + BOSS_AT - s + SZ; if (z < 30) { const [x, y, q] = P(0, bossTop * BOSS + .55, z), fs = max(big * .8, unit * q * 1.3) * ease((30 - z) / 8); if (fs > 2) text(String(round((me.n - me.next) * (1 - eaten))), x, max(y, (min(w, h) * .17 - h * .52) / zoom + h * .52 + fs * .5), fs, '#ffe14d'); } }
+  number(String(count), nx + shake, base, nfs, up ? GOOD : BAD, flown ? 0 : min(1, hit * 2));
+  const say = (str, x, y, v, c, fs) => { if (v <= 0 || v >= 1) return; const k = back(v * 5) * (1 - ease((v - .75) / .25)); if (k > .05) { g.save(); g.translate(x, y - v * big * .5); g.rotate(-.07); label(str, 0, 0, fs * k, min(110, max(12, fs)), c); g.restore(); } };
+  if (ev) say(ev.wrong ? ['Schiet!', 'Nee!', 'Och nö!'][floor(hash(r, ev.t) * 3)] : ['Jo!', 'Moin!', 'Läuft!'][floor(hash(r, ev.t) * 3)], cx - (nx - cx) * .8, base - big * .85, (u - ev.t - .1) / 1.3, ev.wrong ? BAD : GOOD, big * .72);
+  if (u < R - 1 && eaten < 1) { const z = r * LEN + BOSS_AT - s + SZ; if (z < 30) { const [x, y, q] = P(0, bossTop * BOSS + .55, z), fs = max(big * .8, unit * q * 1.3) * ease((30 - z) / 8); if (fs > 2) number(String(round((me.n - me.next) * (1 - eaten))), x, max(y, (min(w, h) * .17 - h * .52) / zoom + h * .52 + fs * .5), fs, '#ffe14d'); } }
   say(me.next < 3 ? 'Knapp!' : 'Satt!', cx, h * .4, (u - EAT1 - .1) / 1.45, '#ffe14d', big * 1.25);
   g.restore();
 

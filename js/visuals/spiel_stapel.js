@@ -197,11 +197,11 @@ function stapel(g, w, h, t, [a, b], st) {
   const front = T > last; if (!front) gull();
 
   // ---- Rakete: hier hängt das Seil also dran. Kommt am Schluss herunter und haut nach dem Kippen ab.
-  const come = ease((T - last - .5) / 1.6), off = max(0, T - tip - .5), rs = min(4.6, up * .66);
+  const come = ease((T - last - .5) / 1.6), off = max(0, T - tip - .5), sit = min(1.75, up * .25), rs = min(4.6, (up - 1.1 - sit) / 1.09); // Rakete passt samt Laterne ins Bild
   if (T > last + .4 && off < 3) {
-    const ry = lerp(N + up + 3, N + 1.75, come) + .1 * sin(t * 2) + 3.2 * off * off, rx = X(camX - dir * min(half - rs * .19, 2.5)), py = Y(ry), jy = py - rs * .3 * u, jx = X(camX - dir * .15);
+    const ry = lerp(N + up + 3, N + sit, come) + .1 * sin(t * 2) + 3.2 * off * off, rx = X(camX - dir * min(half - rs * .19, 2.5)), py = Y(ry), jy = py - rs * .3 * u, jx = X(camX - dir * .15);
     if (py - rs * u < h && py + rs * u > -u * 9) {
-      const pull = .5 + .12 * rs; g.strokeStyle = INK; g.lineWidth = lw * 1.3; g.beginPath(); g.moveTo(jx, jy); g.lineTo(jx + .1 * u * sin(t * 2.2), jy + pull * u); g.stroke();
+      const pull = min(.5 + .12 * rs, sit + .3 * rs - 1.6); g.strokeStyle = INK; g.lineWidth = lw * 1.3; g.beginPath(); g.moveTo(jx, jy); g.lineTo(jx + .1 * u * sin(t * 2.2), jy + pull * u); g.stroke();
       const hx = jx + .1 * u * sin(t * 2.2), hy = jy + pull * u; g.strokeStyle = SUN; g.lineWidth = lw * 2.4; g.beginPath(); g.arc(hx, hy + .14 * u, .14 * u, -PI / 2, PI * .8); g.stroke();
       shape(SUN, () => { g.moveTo(rx, jy - .16 * u); g.lineTo(jx, jy - .06 * u); g.lineTo(jx, jy + .06 * u); g.lineTo(rx, jy + .16 * u); });
       g.save(); g.translate(rx, py); g.rotate(.03 * sin(t * 1.7)); g.scale(rs * u, rs * u);
@@ -289,7 +289,8 @@ function stapel(g, w, h, t, [a, b], st) {
 
   // Zähler: Höhe in Containern, rauscht beim Einsturz wieder herunter
   const num = String(T > drop ? round(camY) : n), fs = max(12, min(w * .2, h * .17)) * (1 + (n && T < tip ? .22 * exp(-8 * since) : 0));
-  font(fs); g.textAlign = 'right'; g.lineWidth = fs * .2; g.strokeStyle = INK; const nx = w - fs * .22, ny = max(12, min(w * .2, h * .17)) * .62; g.strokeText(num, nx, ny); g.fillStyle = top && top.combo && since < .5 ? SUN : WHITE; g.fillText(num, nx, ny);
+  font(fs); g.textAlign = 'right'; g.lineWidth = fs * .2; g.strokeStyle = INK; const aside = dir < 0 && half < 5.5 && up < 7 ? ease((T - last - .4) / 1) * (1 - ease((T - drop - .4) / 1.4)) : 0; // macht auf der Kachel der Rakete Platz
+  const nx = lerp(w - fs * .22, fs * 1.55, aside), ny = max(12, min(w * .2, h * .17)) * .62; g.strokeText(num, nx, ny); g.fillStyle = top && top.combo && since < .5 ? SUN : WHITE; g.fillText(num, nx, ny);
   g.restore();
 }
 

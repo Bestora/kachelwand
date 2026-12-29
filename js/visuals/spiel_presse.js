@@ -436,18 +436,20 @@ function press(g, w, h, t, [a, b], st) {
 
   // Geräuschwort
   const wt = won ? 2.72 : TB, wv = f > wt && f < wt + 1.15 ? pop((f - wt) * 1.3) * (1 - ease((f - wt - .9) / .25)) : 0;
+  const wy = max(U * .29, by - (H + hh + .36) * U); // bleibt auf der Kachel im Bild
   if (wv > .02) {
     const s = d.wort + '!', W = Math.ceil(U * 2.3), HH = Math.ceil(U * .8);
     if (st.word !== st.key + s) { // Schrift mit dicker Kontur nur einmal zeichnen
       st.word = st.key + s; const c = st.wordImg = document.createElement('canvas'), q = c.getContext('2d'); c.width = W; c.height = HH; q.translate(W / 2, HH / 2); q.lineJoin = 'round'; q.textAlign = 'center'; q.textBaseline = 'middle';
       q.font = `700 ${min(U * .46, U * 1.85 / (s.length * .56))}px ${FONT}`; q.lineWidth = U * .11; q.strokeStyle = INK; q.strokeText(s, 0, 0); q.fillStyle = d.goo && d.goo !== '#ffcf4a' ? mix(d.goo, WHITE, .35) : GOLD; q.fillText(s, 0, 0);
     }
-    g.save(); g.translate(cx, by - (H + hh + .36) * U); g.rotate(-.1 + .04 * sin(f * 9)); g.scale(wv, wv); g.drawImage(st.wordImg, -W / 2, -HH / 2); g.restore();
+    g.save(); g.translate(cx, wy); g.rotate(-.1 + .04 * sin(f * 9)); g.scale(wv, wv); g.drawImage(st.wordImg, -W / 2, -HH / 2); g.restore();
   }
   g.translate(0, -shake);
 
   // Zähler: heute platt gemacht
   const cnt = flatBefore(k) + (f > TB && !d.sieg ? 1 : 0), fs = max(9, min(w, h) * .085), bump = d.sieg ? 1 : 1 + .3 * sin(PI * clamp((f - TB) / .35));
+  if (w < U * 3.6) g.globalAlpha = 1 - clamp(wv * 1.4) * clamp((fs * 1.7 + U * .3 - wy) / U / .15); // weicht dem Geräuschwort
   g.font = `700 ${fs * bump}px ${FONT}`; g.textAlign = 'right'; g.lineWidth = fs * .24; g.strokeStyle = INK; const ct = String(cnt).padStart(5, '0'); g.strokeText(ct, w - fs * .5, fs * .95); g.fillStyle = GOLD; g.fillText(ct, w - fs * .5, fs * .95);
   g.restore();
 }

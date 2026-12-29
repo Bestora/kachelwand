@@ -85,19 +85,28 @@ function layout(no) {
   return items;
 }
 
-const cache = new Map();
-function game(no) {
+const cache = new Map(); let job = null;
+/** Runde no; ahead = nur ein Häppchen im Voraus rechnen, damit das Ausspucken nicht ruckelt */
+function game(no, ahead) {
   if (cache.has(no)) return cache.get(no);
+  if (job?.no !== no) job = { no, run: compute(no) };
+  let q; do q = job.run.next(); while (!q.done && !ahead);
+  if (!q.done) return null;
+  job = null; if (cache.size > 3) cache.delete(cache.keys().next().value);
+  cache.set(no, q.value); return q.value;
+}
+function* compute(no) {
   const items = layout(no), X = new Float32Array(N + 1), Y = new Float32Array(N + 1), RR = new Float32Array(N + 1), CX = new Float32Array(N + 1), CY = new Float32Array(N + 1), V = new Float32Array(N + 1), ring = new Float32Array(N + 1);
   let x = 0, y = 0, vx = 0, vy = 0, r = 1, vr = 0, cx = 0, cy = .3, v0 = VIEW[0], v1 = v0, vt = -9, lvl = 0, pts = 0, rg = 0, aim = null, feast = false; const ups = [], due = [];
   let live = items.slice();
   for (let i = 0; i <= N; i++) {
+    if (i % 40 === 39) yield;
     const t = i * DT; let tx = x, ty = y, speed = 1.7 + r * .95, goal = RAD[lvl];
     for (let q = due.length - 1; q >= 0; q--) if (due[q].te <= t) { pts += due[q].p; vr += .5 + due[q].s * .55; due.splice(q, 1); }
     if (t < FEAST) {
       if (pts >= NEED[lvl]) { pts -= NEED[lvl]; lvl++; ups.push([t, TITLE[lvl]]); if (VIEW[lvl] !== v1) { v0 = v1; v1 = VIEW[lvl]; vt = t; } }
       const fits = (o) => o.s <= r * .82;
-      if (!aim || aim.tc < 1e9 || i % 24 === 0) { let best = 1e9; aim = null; for (const o of live) if (o.tc > 1e8 && fits(o) && abs(o.x) < 10 && o.k !== 'kalk') { const q = hypot(o.x - x, o.y - y) - 2.2 * o.s - .12 * o.y * r; if (q < best) { best = q; aim = o; } } }
+      if (!aim || aim.tc < 1e9 || i % 24 === 0) { let best = 1e9, front = 1e9; aim = null; for (const o of live) if (o.k === 'kai' && o.tc > 1e8 && abs(o.x) < 10) front = min(front, o.y); for (const o of live) if (o.tc > 1e8 && fits(o) && abs(o.x) < 10 && o.k !== 'kalk') { const q = hypot(o.x - x, o.y - y) - 2.2 * o.s - .12 * o.y * r + (o.k === 'kai' ? (o.y - front) * 6 : 0); if (q < best) { best = q; aim = o; } } }
       if (aim) { tx = aim.x; ty = aim.y; }
       let ax = tx - x, ay = ty - y; const l = hypot(ax, ay) || 1; ax /= l; ay /= l;
       for (const o of live) if (o.tc > 1e8) { const dx = o.x - x, dy = o.y - y; if (dx * dx + dy * dy > 90) continue; const d = hypot(dx, dy); if (fits(o)) { if (d < r * 1.14) { o.tc = t; o.dur = 1.15 + .35 * o.s; } } else if (d < r + o.s + .7) { const f = (r + o.s + .7 - d) * 1.1 / (d || 1); ax -= dx * f; ay -= dy * f; } }
@@ -118,13 +127,12 @@ function game(no) {
   // Rückkehr aus der Fontäne: erst die Stadt, zuletzt die Enten rund um den Start
   items.forEach((o) => { o.up = o.k === 'kalk' ? SPEW + 1.5 : SPEW + .1 + 2.7 * clamp(1 - (o.y + 6) / 46) + .5 * hash(o.id, 5); o.fly = 1.45 + .55 * hash(o.id, 6); });
   const done = items.map((o) => o.te).sort((p, q) => p - q), out = { items, X, Y, RR, CX, CY, V, ring, ups, done };
-  if (cache.size > 3) cache.delete(cache.keys().next().value);
-  cache.set(no, out); return out;
+  return out;
 }
 
 // ---------- Bild ----------
 function strudel(g, w, h, t, [a, b], st) {
-  const no = floor(t / ROUND), T = t - no * ROUND, gm = game(no), late = T >= SPEW, next = late ? game((no + 1) % (86400 / ROUND)) : null;
+  const no = floor(t / ROUND), T = t - no * ROUND, gm = game(no), late = T >= SPEW, next = T > 6 ? game((no + 1) % (86400 / ROUND), !late) : null;
   const at = (A, q = T) => { const f = clamp(q / DT, 0, N - .001), i = floor(f); return A[i] + (A[i + 1] - A[i]) * (f - i); };
   const hx = at(gm.X), hy = at(gm.Y), r = at(gm.RR), camX = at(gm.CX), camY = at(gm.CY), view = at(gm.V), S = sqrt(w * h) / view, mn = min(w, h);
   const ox = w / 2 - camX * S, oy = h * .53 + camY * S * K, sx = (x) => ox + x * S, sy = (y) => oy - y * S * K;
@@ -155,7 +163,7 @@ function strudel(g, w, h, t, [a, b], st) {
   const add = (o, x, y, z, rot, q, sq, dst) => { if (o.s * q * S < 1.2) return; const X = sx(x), Y = sy(y) - z * S * Z, B = bounds(o), m = 1.2 * S * q; if (X + B[2] * m + S < 0 || X + B[0] * m - S > w || Y + B[1] * m > h || Y + 2.2 * m < 0) return; dst.push([o, X, Y, rot, q, sq, y]); };
   const rest = (o, sq = 0) => { // liegt im Wasser
     const kai = o.k === 'kai' || o.k === 'kalk', d = hypot(o.x - hx, o.y - hy), shake = clamp(1.7 - d / (r + o.s * .5)) * .11 * sin(t * 9 + o.id), bob = kai ? 0 : .05 * sin(t * 1.7 + o.id);
-    if (!kai) { const X = sx(o.x), Y = sy(o.y), q = o.s * S * (1.12 + .07 * sin(t * 1.7 + o.id)); if (X > -q && X < w + q && Y > -q && Y < h + q) { g.moveTo(X + q, Y); g.ellipse(X, Y, q, q * .42, 0, 0, TAU); } }
+    if (!kai) { const X = sx(o.x), Y = sy(o.y), q = o.s * S * (1.12 + .07 * sin(t * 1.7 + o.id)); if (q > 2.5 && X > -q && X < w + q && Y > -q && Y < h + q) { g.moveTo(X + q, Y); g.ellipse(X, Y, q, q * .42, 0, 0, TAU); } }
     add(o, o.x + shake, o.y, bob, 0, 1, abs(sq) < .004 ? 0 : sq, list);
   };
   if (!late) for (const o of gm.items) {
@@ -178,18 +186,19 @@ function strudel(g, w, h, t, [a, b], st) {
   // pixelgenaue Bildchen für die nächste ruhige Zoomstufe schon während der Fahrt backen
   const v2 = at(gm.V, T + 1), goal = still ? S : at(gm.V, T + 1 + DT) === v2 ? sqrt(w * h) / v2 : 0;
   if (goal && goal !== st.size) { st.size = goal; st.exact = new Map(); }
-  let quota = goal && !still ? 2 : 0;
+  let quota = goal && !still ? 2 : 0, budget = 10; // höchstens so viele neue Bildchen je Bild, solange es ein Bildchen anderer Größe gibt
+  const spare = (o) => { for (const p of [px, px / 2, px * 2]) { const c = st.spr.get(`${o.k}${o.v}|${p}`); if (c) return [c, p]; } return null; };
   const bake = (o, p) => { const B = bounds(o), c = document.createElement('canvas'); c.width = ceil((B[2] - B[0] + 2 * pad) * p); c.height = ceil((B[3] - B[1] + 2 * pad) * p); G = c.getContext('2d'); L = max(.075, 1.5 / p); G.lineJoin = 'round'; if (p !== px && o.flip < 0) { G.translate(c.width, 0); G.scale(-1, 1); } G.scale(p, p); G.translate(pad - B[0], pad - B[1]); THINGS[o.k].d(o.v); return c; };
   const paint = ([o, X, Y, rot, q, sq]) => {
     const B = bounds(o), s = S * q;
     if (quota) { const k = o.k + o.v + o.flip; if (!st.exact.has(k)) { quota--; st.exact.set(k, bake(o, goal)); } }
     if (still && !rot && !sq && q === 1) { // ruht: pixelgenaues Bildchen ohne Umrechnung
-      const key = o.k + o.v + o.flip; let c = st.exact.get(key); if (!c) st.exact.set(key, c = bake(o, S));
-      g.drawImage(c, Math.round(X + (o.flip < 0 ? (pad - B[0]) * S - c.width : (B[0] - pad) * S)), Math.round(Y + (B[1] - pad) * S)); return;
+      const key = o.k + o.v + o.flip; let c = st.exact.get(key); if (!c && (budget-- > 0 || !spare(o))) st.exact.set(key, c = bake(o, S));
+      if (c) { g.drawImage(c, Math.round(X + (o.flip < 0 ? (pad - B[0]) * S - c.width : (B[0] - pad) * S)), Math.round(Y + (B[1] - pad) * S)); return; }
     }
-    const key = `${o.k}${o.v}|${px}`; let c = st.spr.get(key); if (!c) { if (st.spr.size > 420) st.spr.clear(); st.spr.set(key, c = bake(o, px)); }
+    const key = `${o.k}${o.v}|${px}`; let c = st.spr.get(key), p = px; if (!c && budget-- <= 0) [c, p] = spare(o) || [null, px]; if (!c) { if (st.spr.size > 420) st.spr.clear(); st.spr.set(key, c = bake(o, px)); }
     const m = o.k === 'kai' || o.k === 'kalk' ? -.9 : -.3, cs = cos(rot), sn = sin(rot), kx = s * o.flip * (1 + sq * .6), ky = s * (1 - sq); // Drehpunkt etwas über dem Boden
-    g.transform(cs * kx, sn * kx, -sn * ky, cs * ky, X, Y + m * s); g.drawImage(c, B[0] - pad, B[1] - pad - m, c.width / px, c.height / px); g.setTransform(base);
+    g.transform(cs * kx, sn * kx, -sn * ky, cs * ky, X, Y + m * s); g.drawImage(c, B[0] - pad, B[1] - pad - m, c.width / p, c.height / p); g.setTransform(base);
   };
   list.sort((p, q) => q[6] - p[6]); inside.sort((p, q) => q[6] - p[6]);
   for (const e of list) if (e[6] > hy) paint(e);
@@ -232,8 +241,8 @@ function strudel(g, w, h, t, [a, b], st) {
   // Punkte, Größentitel, Prozentzahl
   const word = (txt, x, y, fs, c) => { g.font = `700 ${fs}px "DIN Alternate", "Avenir Next", system-ui, sans-serif`; g.lineWidth = fs * .22; g.strokeStyle = INK; g.strokeText(txt, x, y); g.fillStyle = c; g.fillText(txt, x, y); };
   g.textBaseline = 'middle'; g.textAlign = 'center';
-  if (T < FEAST) for (const o of gm.items) { const k = (T - o.te) / .8; if (k > 0 && k < 1 && (o.p > 4 || T < 9)) word('+' + o.p, hX + (hash(o.id, 3) - .5) * rp * 1.3, hY - rp * (.1 + 1.1 * ease(k)), mn * (.05 + .018 * min(3, o.s)) * min(1, k * 6, (1 - k) * 4) + .1, WHITE); }
-  for (const [u, txt] of [...gm.ups, [HICK + .1, 'Hicks!'], [SPEW - .1, 'Bäääärps!']]) { const k = T - u; if (k > 0 && k < 1.7) { const q = min(1, k * 5) * (1 + .3 * exp(-6 * k) * cos(16 * k)) * ease((1.7 - k) * 5), fs = min(mn * .15, w * 1.45 / txt.length) * q; if (fs > 1) word(txt, w / 2, h * .87, fs, YEL); } }
+  if (T < FEAST) for (const o of gm.items) { const k = (T - o.te) / .8; if (k > 0 && k < 1 && (o.p > 4 || T < 9)) { const q = mn * (.05 + .018 * min(3, o.s)), e = o.id % 2 ? 1 : -1; word('+' + o.p, clamp(hX + e * rp * (.95 + .4 * hash(o.id, 3)), q * 1.2, w - q * 1.2), hY - rp * (.2 + 1.1 * ease(k)), q * min(1, k * 6, (1 - k) * 4) + .1, WHITE); } }
+  for (const [u, txt, d] of [...gm.ups, [HICK + .1, 'Hicks!'], [SPEW - .1, 'Bäääärps!']].map(([u, txt], i, all) => [u, txt, min(1.7, (all[i + 1]?.[0] ?? 99) - u)])) { const k = T - u; if (k > 0 && k < d) { const q = min(1, k * 5) * (1 + .3 * exp(-6 * k) * cos(16 * k)) * ease((d - k) * 5), fs = min(mn * .15, w * 1.28 / txt.length) * q; if (fs > 1) word(txt, w / 2, h * .87, fs, YEL); } }
   let n = 0; while (n < gm.done.length && gm.done[n] <= T) n++;
   const pc = floor(100 * n / gm.done.length * (1 - ease((T - SPEW) / 4.5)) + 1e-6), fs = max(9, mn * .11);
   g.textAlign = 'right'; word(pc + ' %', w - fs * .4, fs * .85, fs, YEL);

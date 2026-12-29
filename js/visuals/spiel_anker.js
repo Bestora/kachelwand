@@ -176,7 +176,7 @@ function anchor(g, col, mode, p, look, squint, blink, t) {
 }
 
 function drop(g, w, h, t, [bgA, col], st) {
-  const cell = min(w / W, h / 7.2), k = floor(t / T), u = t - k * T, x0 = w / 2 - cell * W / 2;
+  const cell = min(w / (W + .4), h / 7.2), k = floor(t / T), u = t - k * T, x0 = w / 2 - cell * W / 2;
   if (st.cell !== cell) { st.cell = cell; st.spr = sprites(cell); }
   st.sec ??= new Map();
   const sec = (i) => { if (!st.sec.has(i)) { st.sec.set(i, finish(st.next?.k === i ? st.next.job : plan(i))); st.next = null; } return st.sec.get(i); };
@@ -189,6 +189,7 @@ function drop(g, w, h, t, [bgA, col], st) {
     return [lerp(s.X[i], s.X[i + 1], m), lerp(s.Y[i], s.Y[i + 1], m) + o * R, lerp(s.A[i], s.A[i + 1], m), s.deep[i] + o * R];
   };
   let cy = 0, ws = 0; for (let j = -9; j <= 9; j++) { const q = 10 - abs(j); cy += pos(u + .1 + j * .075)[1] * q; ws += q; } cy /= ws;
+  const ahead = cy - pos(u)[1], lim = h / cell * .2; if (ahead > 0) cy += lim * Math.tanh(ahead / lim) - ahead; // beim Fallen nicht unter den Zähler rutschen
   const recent = (list, age, fn) => near.forEach((s, o) => { for (const e of s[list]) { const d = u - e.t - (o - 1) * T; if (d >= 0 && d < age) fn(e, d, (o - 1) * R, s); } });
   let shake = 0, squash = 0, squint = 0; const jolts = [];
   recent('hits', .6, (e, d, oy) => { const p = clamp(e.p / 14, .2, 1); shake += p * p * exp(-9 * d) * sin(30 * d) * .16; if (!e.drill) { squash += p * exp(-8 * d) * cos(17 * d) * .34; squint = max(squint, p * (1 - d / .45)); } if (d < .45) jolts.push([e.x, e.y + oy, p * exp(-9 * d) * sin(24 * d) * .17]); });
@@ -250,11 +251,9 @@ function drop(g, w, h, t, [bgA, col], st) {
   // Rufe, immer innerhalb der Fläche
   const shout = (txt, d, x, y, c, z) => {
     const m = d < .22 ? 1.25 * ease(d / .16) - .25 * ease((d - .12) / .1) : 1 - ease((d - .8) / .3); if (m <= .02) return;
-    let fs = cell * z; g.font = `800 ${fs}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; const full = g.measureText(txt).width; if (full > w * .9) { fs *= w * .9 / full; } const half = min(full, w * .9) / 2 + cell * .1;
-    g.save(); g.translate(clamp(sx(x), half, w - half), max(HUD * 3, sy(y))); g.rotate(-.07); g.scale(m, m); g.font = `800 ${fs}px ${FONT}`; g.lineWidth = fs * .28; g.strokeStyle = INK; g.strokeText(txt, 0, 0); g.fillStyle = c; g.fillText(txt, 0, 0); g.restore();
+    let fs = cell * z; g.font = `800 ${fs}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; const full = g.measureText(txt).width; if (full > w * .9) { fs *= w * .9 / full; } const half = min(full, w * .9) / 2 * 1.05 + fs * .25;
+    g.save(); g.translate(clamp(sx(x), half, w - half), clamp(sy(y), HUD * 3, h - fs)); g.rotate(-.07); g.scale(m, m); g.font = `800 ${fs}px ${FONT}`; g.lineWidth = fs * .28; g.strokeStyle = INK; g.strokeText(txt, 0, 0); g.fillStyle = c; g.fillText(txt, 0, 0); g.restore();
   };
-  recent('breaks', 1.1, (e, d, oy) => { if (e.q.m === 'chest') shout('PLOPP!', d, e.q.c + .5, e.q.r - 3 + oy - d * .6, GOLD, .85); });
-  recent('booms', 1.1, (e, d, oy) => { if (hash(e.x, e.y + 2) < .5) shout('RUMMS!', d, e.x, e.y + oy + 1.4, '#ff8a1f', .7); });
 
   // Kette hinter dem Anker
   const ring = (q) => [q[0] + sin(q[2]) * size * .85, q[1] - cos(q[2]) * size * .85];
@@ -290,10 +289,14 @@ function drop(g, w, h, t, [bgA, col], st) {
       const PX = sx(lerp(X, ax, mm)), PY = sy(lerp(Y, ay, mm)); if (big && i % 4 === 1) { const r = z * .5; poly(g, ['#4dffc3', '#ff5dc8'][(i >> 2) % 2], max(1, cell * .05), PX - r, PY - r * .3, PX - r * .5, PY - r * .8, PX + r * .5, PY - r * .8, PX + r, PY - r * .3, PX, PY + r); } else g.drawImage(st.spr.cork, PX - wd / 2, PY - z / 2, wd, z);
     }
   });
+  // Rufe zuletzt, damit Anker und Beute sie nicht verdecken
+  recent('booms', 1.1, (e, d, oy) => { if (hash(e.x, e.y + 2) < .5) shout('RUMMS!', d, e.x, e.y + oy + 1.4, '#ff8a1f', .7); });
+  recent('breaks', 1.1, (e, d, oy) => { if (e.q.m === 'chest' && !(P && u > P.t - 1 && u < P.t + 1.1)) shout('PLOPP!', d, e.q.c + .5, e.q.r + 2.2 + oy, GOLD, .85); });
   if (P && u > P.t && u < P.t + 1.1) shout(P.word, u - P.t, W / 2, ay + 2.7, WHITE, .95);
 
   // Tiefe; nach einer halben Stunde ist der tiefste Punkt der Meere erreicht, dann fällt er wieder vom Himmel
-  const depth = floor(((((k % WRAP) + WRAP) % WRAP) * R + pos(u)[3]) * 2.85), fs = HUD, txt = `${depth} m`;
+  let deep = 0; for (let j = -6; j <= 6; j++) deep += pos(u + j * .22)[3] * (7 - abs(j)) / 49; // geglättet, damit der Zähler auch beim Hüpfen läuft
+  const depth = max(0, floor(((((k % WRAP) + WRAP) % WRAP) * R + deep) * 2.85)), fs = HUD, txt = `${depth} m`;
   g.font = `800 ${fs}px ${FONT}`; g.textBaseline = 'middle'; g.textAlign = 'right'; g.lineWidth = fs * .24; g.strokeStyle = INK; g.strokeText(txt, w - fs * .4, fs * .85); g.fillStyle = GOLD; g.fillText(txt, w - fs * .4, fs * .85);
   if (on) { const bw = fs * 2.6, bh = fs * .2, m = (P.end - u) / (P.end - P.t); g.fillStyle = INK; g.beginPath(); g.roundRect(w - fs * .4 - bw, fs * 1.5, bw, bh * 1.8, bh); g.fill(); g.fillStyle = WHITE; g.beginPath(); g.roundRect(w - fs * .4 - bw + bh * .4, fs * 1.5 + bh * .4, max(bh, (bw - bh * .8) * m), bh, bh / 2); g.fill(); }
   g.restore();

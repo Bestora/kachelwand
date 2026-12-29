@@ -310,9 +310,10 @@ function rennen(g, w, h, t, [a, b], st) {
     const rr = sim.end[i], x0 = xs[rr * N + i], y0 = LF, D = 1.15, q = min(1, d / D), q2 = q * q, q3 = q2 * q;
     const vx = clamp((xs[rr * N + i] - xs[(rr - 3) * N + i]) / (S[rr] - S[rr - 3]), -4, 4), vy = clamp((ys[(rr - 1) * N + i] - ys[(rr - 4) * N + i]) / (S[rr - 1] - S[rr - 4]), 0, 6);
     const herm = (p0, m0, p1, m1) => (2 * q3 - 3 * q2 + 1) * p0 + (q3 - 2 * q2 + q) * D * m0 + (3 * q2 - 2 * q3) * p1 + (q3 - q2) * D * m1;
-    const e = d - D, hop = e > 0 ? .7 * exp(-3.4 * e) * abs(sin(e * 7)) : 0, win = order[0] === i && e > 1 ? .55 * max(0, sin((e - 1) * 6)) * ease((ROUND - 3.2 - u) * 2) : 0;
+    const e = d - D, hop = e > 0 ? .7 * exp(-3.4 * e) * abs(sin(e * 7)) : 0, win = order[0] === i && e > 1 ? .55 * max(0, sin((e - 1) * 6)) * ease((ROUND - 3.2 - u) * 2) : 0, cd = u - (ROUND - 3) - i * .07;
+    const ola = cd > 0 && e > 1 ? (.2 + .1 * floor(cd)) * max(0, sin(PI * min(1, (cd % 1) * 2.4))) : 0; // Welle bei jedem Zählen
     const A0 = as[rr * N + i], turns = round(A0 / TAU) * TAU;
-    return { x: herm(x0, vx, slot(i), 0), y: herm(y0, vy, L - R, 5) - hop - win, a: A0 + (turns - A0) * ease(q), vx: 0, vy: q < 1 ? 3 : 0, d, land: e };
+    return { x: herm(x0, vx, slot(i), 0), y: herm(y0, vy, L - R, 5) - hop - win - ola, a: A0 + (turns - A0) * ease(q), vx: 0, vy: q < 1 ? 3 : 0, d, land: e };
   });
   // Stauchen aus dem letzten Aufprall
   let e1 = 0, eh = sim.events.length; while (e1 < eh) { const m = (e1 + eh) >> 1; if (sim.events[m].T <= T) e1 = m + 1; else eh = m; }
@@ -395,7 +396,7 @@ function rennen(g, w, h, t, [a, b], st) {
     } else {
       g.textBaseline = 'middle'; g.font = font(c * .55); for (let p = 0; p < N; p++) g.fillText(p + 1, side * .05, c * (p + .54));
       g.globalAlpha = .15; for (let p = 1; p < N; p++) g.fillRect(0, c * p, side, max(1, c * .03)); g.globalAlpha = 1; g.font = font(min(c * .42, side * .096));
-      for (const { i, p, up } of list) { face(g, i, side * .3, c * (p + .52), c * .3, up); g.fillStyle = INK; g.fillText(TEAM[i].name, side * .47, c * (p + .54)); }
+      for (const { i, p, up } of list) { face(g, i, side * .3, c * (p + .52), c * .3, up); if (p > .75 && abs(p - round(p)) > .04) { g.strokeStyle = CREAM; g.lineWidth = c * .16; g.strokeText(TEAM[i].name, side * .47, c * (p + .54)); } g.fillStyle = INK; g.fillText(TEAM[i].name, side * .47, c * (p + .54)); }
       g.fillRect(side - max(1.5, h * .008), 0, max(3, h * .016), h);
     }
   };
@@ -411,7 +412,7 @@ function rennen(g, w, h, t, [a, b], st) {
   if (u < sim.first + .4) { g.textAlign = 'right'; g.globalAlpha = ease(u * 2) * ease((sim.first + .4 - u) * 3); label(g, cnt, w - max(fs * .55, sc * .5), strip + fs * .85, fs); g.globalAlpha = 1; }
   const say = (txt, s, y, f, c) => { if (s <= .01) return; g.save(); g.translate(mid, y); g.scale(s, s); g.textAlign = 'center'; label(g, txt, 0, 0, f, c); g.restore(); };
   const wd = u - sim.first - .5, boxY = strip + (L - top - (nP > 1 ? floor(nP / 2) * vh : 0)) * sc;
-  if (wd > 0 && u < ROUND - 3.2) { const n = TEAM[order[0]].name + ' gewinnt!'; say(n, pop(wd) * ease((ROUND - 3.2 - u) * 4), min(h - fs, boxY + sc * 2.1), min(fs * 1.35, pw / n.length * 1.38), GOLD); }
+  if (wd > 0 && u < ROUND - 3.2) { const n = TEAM[order[0]].name + ' gewinnt!'; const f = min(fs * 1.35, pw / n.length * 1.25), room = clamp((h - fs * .3 - boxY - sc * 1.35) / f); say(n, pop(wd) * ease((ROUND - 3.2 - u) * 4) * room, min(h - f * .65, boxY + sc * 2.1), f, GOLD); } // erst wenn unter der Treppe Platz ist
   for (const n of [3, 2, 1]) { const d = u - (ROUND - n); if (d >= 0 && d < 1) say(String(n), pop(d * 1.3) * ease((1 - d) * 6), min(h - fs, boxY + sc * 2.3), fs * 2, WHITE); }
   if (u < .9) say('Los!', ease(u * 12) * ease((.9 - u) * 5), min(h - fs, strip + (0 - top - (nP > 1 ? floor(nP / 2) * vh : 0)) * sc + sc * 2.3), fs * 1.8, GOLD);
   g.restore();
