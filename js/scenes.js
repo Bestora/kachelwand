@@ -13,13 +13,13 @@ export const SCENES = {
   alles: { name: 'Alles im Wechsel', flat: ['ctfl', 'foerde', 'schwammhirn', 'nordlicht', 'unterwasser', 'hirnflut', 'moin'], tiles: ['leuchtturm', 'hexwelt', 'loetschirm', 'hirnflut', 'foerde', 'unterwasser'], spread: 'columns', every: 30 },
 };
 
-export const visualItem = (key) => makeItem({ type: 'visual', src: key, name: VISUALS[key].name, colors: [...VISUALS[key].colors] });
+export const visualItem = (key, dir = 0) => makeItem({ ...(VISUALS[key].arrow && { dir }), type: 'visual', src: key, name: VISUALS[key].name, colors: [...VISUALS[key].colors] });
 
 export function applyScene(state, key) {
   const sc = SCENES[key];
   for (const s of state.surfaces) {
     const grid = s.cols * s.rows > 1;
-    s.items = (grid ? sc.tiles : sc.flat).map(visualItem);
+    s.items = (grid ? sc.tiles : sc.flat).map((k) => visualItem(k));
     s.at = 0; s.every = sc.every; s.cells = {}; s.pool = [];
     if (grid) s.spread = sc.spread;
   }

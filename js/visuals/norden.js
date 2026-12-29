@@ -120,6 +120,13 @@ const FONT = {
   I: '#/#/#/#/#/#/#', K: '#..#/#..#/#.#./##../#.#./#..#/#..#', L: '#.../#.../#.../#.../#.../#.../####', M: '#...#/##.##/#.#.#/#.#.#/#...#/#...#/#...#',
   N: '#...#/##..#/##..#/#.#.#/#..##/#..##/#...#', O: '.##./#..#/#..#/#..#/#..#/#..#/.##.', R: '###./#..#/#..#/###./#.#./#..#/#..#', S: '.###/#.../#.../.##./...#/...#/###.',
   T: '#####/..#../..#../..#../..#../..#../..#..', U: '#..#/#..#/#..#/#..#/#..#/#..#/.##.', W: '#...#/#...#/#...#/#.#.#/#.#.#/##.##/#...#', 'Ü': '#..#/..../#..#/#..#/#..#/#..#/.##.',
+  J: '..##/...#/...#/...#/...#/#..#/.##.', P: '###./#..#/#..#/###./#.../#.../#...', Q: '.##./#..#/#..#/#..#/#..#/#.##/.###', V: '#...#/#...#/#...#/#...#/#...#/.#.#./..#..',
+  X: '#...#/#...#/.#.#./..#../.#.#./#...#/#...#', Y: '#...#/#...#/.#.#./..#../..#../..#../..#..', Z: '####/...#/..#./..#./.#../#.../####', 'Ä': '#..#/..../.##./#..#/####/#..#/#..#', 'Ö': '#..#/..../.##./#..#/#..#/#..#/.##.',
+  0: '.##./#..#/#.##/##.#/#..#/#..#/.##.', 1: '.#./##./.#./.#./.#./.#./###', 2: '.##./#..#/...#/..#./.#../#.../####', 3: '###./...#/...#/.##./...#/...#/###.', 4: '#..#/#..#/#..#/####/...#/...#/...#',
+  5: '####/#.../###./...#/...#/#..#/.##.', 6: '.##./#.../#.../###./#..#/#..#/.##.', 7: '####/...#/...#/..#./.#../.#../.#..', 8: '.##./#..#/#..#/.##./#..#/#..#/.##.', 9: '.##./#..#/#..#/.###/...#/...#/.##.',
+  '.': '././././././#', '!': '#/#/#/#/#/./#', '?': '.##./#..#/...#/..#./.#../..../.#..', '-': '.../.../.../###/.../.../...', ':': './#/./././#/.', '+': '...../..#../..#../#####/..#../..#../.....',
+  '#': '.#.#./.#.#./#####/.#.#./#####/.#.#./.#.#.', '/': '...#/...#/..#./..#./.#../#.../#...', '&': '.#../#.#./#.#./.#../#.##/#.#./.#.#', "'": '#/#/././././.', '(': '.#/#./#./#./#./#./.#', ')': '#./.#/.#/.#/.#/.#/#.',
+  '@': '.###./#...#/#.###/#.#.#/#.###/#..../.###.', '"': '#.#/#.#/.../.../.../.../...', '=': '..../..../####/..../####/..../....',
   ',': '../../../../../.#/#.', ' ': '../../../../../../..', t: '###/.#./.#./.#./.#./.#./.#.', 'ü': '#.#/.../#.#/#.#/#.#/#.#/###',
 };
 const BIG = {
@@ -131,6 +138,7 @@ const SMALL = {
   anker: '...##.../..#..#../...##.../.######./...##.../#..##..#/##.##.##/.######.', fisch: '......../..###..#/.#####.#/#.######/########/.#####.#/..###..#/........',
   rakete: '...##.../..####../..#..#../..#..#../.######./##.##.##/#..33..#/...33...',
 };
+SMALL.herz = '.##..##./########/########/########/.######./..####../...##.../........';
 const LARGE = {
   anker: '.......##......./......#..#....../......#..#....../.......##......./....########..../.......##......./.......##......./.......##......./.#.....##.....#./###....##....###/.##....##....##./.##....##....##./..##...##...##../...###.##.###.../....########..../......####......',
   fisch: '................/................/.....####......./...########....#/..##########..##/.##..########.##/###..###########/################/################/.###############/..##########..##/...########...##/.....####......#/................/................/................',
@@ -147,21 +155,74 @@ const words = (...lines) => { const m = blank(16); lines.forEach((s, j) => print
 const big = (s) => { const m = blank(16); [...s].forEach((c, i) => put(m, i % 2 * 9, i > 1 ? 9 : 0, bits(BIG[c], RED))); return m; };
 /** Helligkeit der laufenden Pixelwelle. */
 const swell = (x, y, t) => { const d = (((y - 2 * Math.sin(x * TAU / 16 + t * 1.1)) % 5.34) + 5.34) % 5.34; return Math.max(0, 1 - Math.abs(d - 2) / 1.8); };
-let slides, tape;
-function buildText() {
-  slides = [big('MOIN'), 'welle', words('ACH', 'WAt'), bits(LARGE.fisch, ICE), big('CTFL'), bits(LARGE.anker, ICE), words('RÜ', 'tütA'), bits(LARGE.rakete, ICE), words('NA', 'DU'), 'jo'];
-  tape = blank(8); let x = 0;
-  for (const [s, pic] of [['MOIN', 'anker'], ['MOIN MOIN IS GESABBEL', 'fisch'], ['WAT MUTT, DAT MUTT', 'anker'], ['NICH LANG SCHNACKEN', 'rakete'], ['CHAOSTREFF FLENSBURG', 'fisch'], ['RÜTÜTA', 'rakete']]) {
-    x = print(tape, s, x, 0) + 3; put(tape, x, 0, bits(SMALL[pic], ICE)); x += 12;
-  }
-  tape.len = x;
+const SAYINGS = 'MOIN\nMOIN MOIN IS GESABBEL\nWAT MUTT, DAT MUTT\nNICH LANG SCHNACKEN\nCHAOSTREFF FLENSBURG\nRÜTÜTA';
+const PICS = ['anker', 'fisch', 'rakete'];
+/** Doppelte Größe mit geglätteten Schrägen (Scale2x). */
+function twice(d) {
+  const out = [], at = (x, y) => d[y]?.[x] || 0, wide = Math.max(...d.map((r) => r.length));
+  d.forEach((row, y) => {
+    const p = [], q = [];
+    for (let x = 0; x < wide; x++) {
+      const e = at(x, y), n = at(x, y - 1), v = at(x, y + 1), l = at(x - 1, y), o = at(x + 1, y), free = n !== v && l !== o;
+      p.push(free && l === n ? l : e, free && n === o ? o : e); q.push(free && l === v ? l : e, free && v === o ? o : e);
+    }
+    out.push(p, q);
+  });
+  return out;
 }
-function moin(g, w, h, t, [a, b], st) {
-  if (!tape) buildText();
+const bold = (d) => d.map((r) => [...r, 0].map((v, i) => v || r[i - 1] || 0));
+/** Text zu LED-Zeichnungen. :anker: :fisch: :rakete: :herz: werden Symbole, Unbekanntes wird zur Lücke. */
+function glyphs(text, style) {
+  return text.toUpperCase().split(/(:(?:ANKER|FISCH|RAKETE|HERZ):)/).flatMap((part) => {
+    const pic = part.match(/^:(\w+):$/)?.[1].toLowerCase();
+    if (pic) return [bits(SMALL[pic], pic === 'herz' ? RED : ICE)];
+    return [...part].map((c) => bits(FONT[c] || FONT[c.normalize('NFD')[0]] || FONT[' '], RED)).map((d) => (style === 'fett' ? bold(d) : d));
+  });
+}
+const lengthOf = (list) => list.reduce((n, d) => n + d[0].length + 1, -1);
+const lay = (m, list, x, y) => { for (const d of list) { put(m, x, y, d); x += d[0].length + 1; } return x; };
+
+/** Kachelbild: Spruch umbrechen und mittig setzen. Liefert null, wenn er in n×n LEDs nicht passt. */
+function slide(text, style, n) {
+  const lines = [];
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    if (lengthOf(glyphs(word, style)) > n) return null;
+    const joined = lines.length && lines.at(-1) + ' ' + word;
+    if (joined && lengthOf(glyphs(joined, style)) <= n) lines[lines.length - 1] = joined; else lines.push(word);
+  }
+  const tall = lines.length * 9 - 2; if (tall > n) return null;
+  const m = blank(n);
+  lines.forEach((l, i) => { const list = glyphs(l, style); lay(m, list, Math.round((n - lengthOf(list)) / 2), Math.round((n - tall) / 2) + i * 9); });
+  return m;
+}
+const built = new Map();
+function texts(text, style) {
+  const key = style + '|' + text; if (built.has(key)) return built.get(key);
+  if (built.size > 30) built.clear();
+  const list = (text.split('\n').map((l) => l.trim()).filter(Boolean)), big2 = style === 'gross';
+  let tape = blank(8), x = 0; if (!list.length) list.push(' ');
+  list.forEach((l, i) => { x = lay(tape, glyphs(l, style), x, 0) + 3; put(tape, x, 0, bits(SMALL[PICS[i % 3]], ICE)); x += 12; });
+  for (const row of tape) for (let k = 0; k < x; k++) row[k] = row[k] || 0;
+  if (big2) { tape = twice(tape); x *= 2; }
+  tape.len = x;
+  let slides, size = 16;
+  if (text === SAYINGS && style === 'normal') slides = [big('MOIN'), 'welle', words('ACH', 'WAt'), bits(LARGE.fisch, ICE), big('CTFL'), bits(LARGE.anker, ICE), words('RÜ', 'tütA'), bits(LARGE.rakete, ICE), words('NA', 'DU'), 'jo'];
+  else {
+    // Das kleinste Raster, in das jeder Spruch passt; zu lange Sprüche werden wortweise gezeigt
+    const fit = (parts) => [16, 20, 24, 32, 40, 48].find((n) => parts.every((p) => slide(p, style, n)));
+    let parts = list; size = fit(parts);
+    if (!size || size > 32) { parts = list.flatMap((l) => l.split(/\s+/)).flatMap((q) => (q.length > 9 && !q.startsWith(':') ? q.match(/.{1,8}/g) : q)); size = fit(parts) || 48; }
+    const pic = (name) => { const m = blank(size), d = Math.floor((size - 16) / 2); put(m, d, d, bits(LARGE[name], ICE)); return m; };
+    slides = parts.flatMap((q, i) => (i % 3 === 2 || i === parts.length - 1 ? [slide(q, style, size) || blank(size), pic(PICS[i % 3])] : [slide(q, style, size) || blank(size)]));
+  }
+  const out = { tape, slides, size }; built.set(key, out); return out;
+}
+function moin(g, w, h, t, [a, b], st, item) {
+  const style = item?.style || 'normal', speed = item?.speed ?? 1, { tape, slides, size: N } = texts(item?.text ?? SAYINGS, style);
   // Breit: Laufschrift (sehr breit eine Modulreihe, sonst zwei mit Hafen darunter). Sonst Blöcke zu 2x2 Modulen.
-  const wide = w / h >= 1.8, rows = wide ? (w / h >= 4 ? 8 : 16) : 0, cell = wide ? h / rows : Math.min(w, h) / 16;
+  const wide = w / h >= 1.8, rows = wide ? (w / h >= 4 && style !== 'gross' ? 8 : 16) : 0, cell = wide ? h / rows : Math.min(w, h) / N;
   const nx = 2 * Math.ceil(w / cell / 2), ny = wide ? rows : 2 * Math.ceil(h / cell / 2), ox = (w - nx * cell) / 2, oy = (h - ny * cell) / 2;
-  const c = cached(st, [w, h, a, b].join(), () => {
+  const c = cached(st, [w, h, a, b, nx, ny].join(), () => {
     const back = canvas(w, h), k = back.getContext('2d'), x0 = (nx / 2) % 8, y0 = wide ? 0 : (ny / 2) % 8;
     fill(k, w, h, a); k.fillStyle = mix(a, b, .1);
     for (let y = y0 ? y0 - 8 : 0; y < ny; y += 8) for (let x = x0 ? x0 - 8 : 0; x < nx; x += 8) k.fillRect(ox + (x + .06) * cell, oy + (y + .06) * cell, 7.88 * cell, 7.88 * cell);
@@ -179,19 +240,19 @@ function moin(g, w, h, t, [a, b], st) {
   const dot = (x, y, col, v) => { if (v > .04 && x >= 0 && y >= 0 && x < nx && y < ny) { g.globalAlpha = Math.min(1, v); g.drawImage(c.led[col], ox + x * cell, oy + y * cell, cell, cell); } };
   if (wide) {
     // Zwischen zwei LED-Schritten wird überblendet, damit nichts flackert
-    const p = t * 6, i0 = Math.floor(p), f = ease(p - i0);
+    const p = t * 6 * speed * (style === 'gross' ? 2 : 1), i0 = Math.floor(p), f = ease(p - i0);
     for (let x = 0; x < nx; x++) {
       const i = (i0 + x) % tape.len, j = (i + 1) % tape.len;
-      for (let y = 0; y < 8; y++) { const u = tape[y][i] || 0, v = tape[y][j] || 0; if (u || v) dot(x, y, v || u, (u ? 1 - f : 0) + (v ? f : 0)); }
+      for (let y = 0; y < tape.length; y++) { const u = tape[y][i] || 0, v = tape[y][j] || 0; if (u || v) dot(x, y, v || u, (u ? 1 - f : 0) + (v ? f : 0)); }
     }
-    if (rows === 16) harbour(dot, nx, t);
+    if (rows === 16 && style !== 'gross') harbour(dot, nx, t);
   } else {
-    const n = Math.max(1, Math.floor(ny / 16)), x0 = nx / 2 - 8, T = 5, k = Math.floor(t / T), z = t % T;
+    const n = Math.max(1, Math.floor(ny / N)), x0 = nx / 2 - N / 2, T = 5 / Math.max(.3, speed), k = Math.floor(t / T), z = t % T;
     for (let q = 0; q < n; q++) {
-      const y0 = Math.round((ny - n * 16) / 2) + q * 16, now = slides[(k + q) % slides.length], old = slides[(k + q + slides.length - 1) % slides.length];
-      for (let y = 0; y < 16; y++) for (let x = nx > 16 ? -x0 : 0; x < nx - (nx > 16 ? x0 : 0); x++) {
+      const y0 = Math.round((ny - n * N) / 2) + q * N, now = slides[(k + q) % slides.length], old = slides[(k + q + slides.length - 1) % slides.length];
+      for (let y = 0; y < N; y++) for (let x = nx > N ? -x0 : 0; x < nx - (nx > N ? x0 : 0); x++) {
         // Übergang: jede LED kippt einmal, von links nach rechts gestreut
-        const m = ease((z - .7 * (x + 1) / 16 - .4 * hash(x, y)) / .4), A = cellOf(old, x, y, t), B = cellOf(now, x, y, t);
+        const m = ease((z - .7 * (x + 1) / N - .4 * hash(x, y)) / .4), A = cellOf(old, x, y, t), B = cellOf(now, x, y, t);
         if (A && m < 1) dot(x0 + x, y0 + y, A[0], A[1] * (1 - m)); if (B && m > 0) dot(x0 + x, y0 + y, B[0], B[1] * m);
       }
     }
@@ -293,6 +354,6 @@ function crab(g, x, y, s, t) {
 
 export default {
   nordlicht: { name: 'Nordlicht', colors: ['#0b1450', '#22ff7a'], draw: nordlicht },
-  moin: { name: 'Moin-Laufschrift', colors: ['#12040a', '#ff3b22'], draw: moin },
+  moin: { name: 'Moin-Laufschrift', colors: ['#12040a', '#ff3b22'], text: SAYINGS, draw: moin },
   flagge: { name: 'Strandflagge', colors: ['#8fd6ff', '#2f58b8'], draw: flagge },
 };

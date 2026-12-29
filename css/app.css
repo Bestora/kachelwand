@@ -38,7 +38,6 @@ button, input { font: inherit; color: inherit; }
 .tools { display: flex; gap: 6px; }
 #panel .icon { flex: 1 1 44px; min-width: 44px; padding: 0; display: grid; place-items: center; }
 .icon svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-#panel .live { flex: 3 1 auto; white-space: nowrap; }
 select { flex: 2 1 90px; min-width: 0; height: 44px; padding: 0 8px; font: 500 15px var(--body); color: var(--text); background: #1a1622; border: 1px solid var(--line); border-radius: 6px; }
 .chips { display: flex; gap: 6px; padding: 4px 12px 10px; overflow-x: auto; touch-action: pan-x; scrollbar-width: none; flex: none; }
 #panel .chips button { flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 6px; white-space: nowrap; }
@@ -57,7 +56,7 @@ h3 { font-size: 15px; font-weight: 500; color: var(--soft); margin-top: 4px; }
 p { color: var(--soft); }
 #panel button, #openPanel { min-height: 44px; border: 0; border-radius: 6px; background: var(--wall-2); padding: 0 10px; font-weight: 500; font-size: 15px; }
 #panel button:disabled { opacity: .4; }
-#panel button:focus-visible, #panel input:focus-visible, #openPanel:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+#panel button:focus-visible, #panel input:focus-visible, #panel textarea:focus-visible, #openPanel:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 #panel button[aria-pressed="true"] { background: var(--lamp); color: var(--ink); }
 #panel .go { min-height: 54px; background: var(--lamp); color: var(--ink); font: 700 20px var(--sign); }
 .btns { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -73,12 +72,16 @@ p { color: var(--soft); }
 .slide { touch-action: pan-y; cursor: ew-resize; }
 input[type="range"] { pointer-events: none; height: 44px; accent-color: var(--lamp); }
 input[type="text"] { width: 100%; height: 44px; padding: 0 12px; font-size: 16px; background: #1a1622; border: 1px solid var(--line); border-radius: 6px; -webkit-user-select: text; user-select: text; }
+.field { display: grid; gap: 6px; font-size: 15px; }
+textarea { width: 100%; padding: 10px 12px; font: 16px/1.4 var(--body); color: var(--text); background: #1a1622; border: 1px solid var(--line); border-radius: 6px; resize: vertical; -webkit-user-select: text; user-select: text; }
 input::placeholder { color: #a096b3; }
 input[type="color"] { width: 64px; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; }
 .colors { display: flex; gap: 8px; }
 .step { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 .step button { width: 56px; font-size: 24px !important; }
 .step b { width: 44px; text-align: center; font: 700 24px var(--sign); }
+.dirs svg { width: 22px; height: 22px; display: block; margin: 0 auto; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+#panel .dirs button { flex: 1 1 0; min-width: 0; padding: 0 !important; }
 .cells { display: grid; gap: 4px; }
 #panel .cells button { min-height: 44px; padding: 0; border-radius: 3px; border: 2px solid transparent; }
 #panel .cells .own { border-color: var(--lamp); } #panel .cells .dark { background: #000; }
@@ -107,10 +110,25 @@ form { display: flex; gap: 6px; } form button { flex: none; }
 .show.grid #overlay .body { stroke: #fff; }
 .remote { background: #15111c; }
 .remote.dragging #panel { opacity: 1; }
-.waiting #world { visibility: hidden; } .waiting .scroll, .waiting .chips, .waiting .tabs, .waiting .live, .waiting .icon { display: none; }
+.waiting #world { visibility: hidden; } .waiting .scroll, .waiting .chips, .waiting .tabs, .waiting .icon { display: none; }
 @media (max-width: 700px) { .remote #panel { top: var(--view, 0px); left: 0; width: 100%; max-width: none; padding-top: 0; } }
 #toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); max-width: 80vw; padding: 12px 18px; border-radius: 6px; background: var(--wall-2); opacity: 0; pointer-events: none; transition: opacity .25s; }
 #toast.on { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .media { animation: none; } #toast, #panel { transition: none; } }
 /* Fernsteuerung: Hinweise über der Vorschau statt über den Knöpfen */
 .remote #toast { top: 12px; bottom: auto; width: max-content; max-width: calc(100vw - 24px); }
+/* Fernsteuerung: Flächen und Werkzeuge in einer Zeile */
+.remote #panel header { padding: 6px 8px; gap: 4px; grid-template-columns: minmax(0, 1fr); }
+.bar { display: flex; gap: 6px; align-items: center; }
+.bar .chips { flex: 1 1 0; min-width: 0; padding: 0; gap: 4px; }
+#panel .bar .chips button { min-height: 40px; padding: 0 8px 0 5px; gap: 6px; font-size: 14px; }
+.bar .chips svg { height: 26px; }
+.bar .chips button:not([aria-pressed="true"]):not(:last-child) span { display: none; }
+#panel .bar .chips button:not([aria-pressed="true"]) { padding: 0 6px; }
+#panel .bar .chips button:last-child { min-width: 36px; font-size: 20px; justify-content: center; padding: 0 !important; }
+.bar .tools { flex: none; gap: 4px; }
+#panel .bar .icon { flex: none; width: 40px; min-width: 40px; min-height: 40px; }
+.bar .icon svg { width: 22px; height: 22px; }
+.waiting .bar { display: none; }
+.remote section { padding-top: 10px; }
+@media (max-width: 700px) { #panel .tabs button { min-height: 48px; } }
