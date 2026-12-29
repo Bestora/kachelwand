@@ -1,5 +1,5 @@
 import { store, current, change, undo, emit, makeItem, makeSurface, saveFile, uid } from './store.js';
-import { VISUALS, GROUPS, TEXT, visualFor, paint } from './visuals.js';
+import { VISUALS, GROUPS, TEXT, visualFor, paint, colorsOf } from './visuals.js';
 import { resolveUrl } from './content.js';
 import { SCENES, applyScene, visualItem } from './scenes.js';
 import { ui, layoutAll } from './stage.js';
@@ -45,7 +45,7 @@ function itemRow(i, idx, s) {
     <button type="button" class="item" data-item="${i.id}" aria-expanded="${open}"><b>${esc(i.type === 'text' ? i.src || 'Laufschrift' : i.name)}</b><small>${KIND[i.type]}</small></button>
     ${open ? `<div class="edit">
       ${i.type === 'text' ? `<input type="text" data-text value="${esc(i.src)}" placeholder="Text eingeben" aria-label="Text">${slider('Tempo', 'i.speed', i.speed ?? .8, 0, 3, .1, FORMAT.speed(i.speed ?? .8))}` : ''}
-      ${v ? `<div class="row"><span>Farben</span><span class="colors"><input type="color" data-color="0" value="${i.colors[0]}" aria-label="Farbe 1">${v.single ? '' : `<input type="color" data-color="1" value="${i.colors[1]}" aria-label="Farbe 2">`}</span></div>`
+      ${v ? `<div class="row"><span>Farben</span><span class="colors"><input type="color" data-color="0" value="${colorsOf(i)[0]}" aria-label="Farbe 1">${v.single ? '' : `<input type="color" data-color="1" value="${colorsOf(i)[1]}" aria-label="Farbe 2">`}</span></div>`
         : seg('i.fit', i.fit, [['cover', 'Füllen'], ['contain', 'Ganz zeigen'], ['fill', 'Strecken']])}
       ${slider('Zoom', 'i.zoom', i.zoom, .2, 5, .01, FORMAT.zoom(i.zoom))}
       ${slider('Links/rechts', 'i.x', i.x, -1, 1, .005, FORMAT.x(i.x))}
@@ -278,7 +278,7 @@ export function initPanel() {
       const [o, k] = target(d.num);
       change(() => { o[k] = +t.value; }, { tag: d.num, what: 'geometry' });
       t.nextElementSibling.textContent = FORMAT[k](+t.value);
-    } else if (d.color) change(() => { item().colors[+d.color] = t.value; }, { tag: 'color', what: 'geometry' });
+    } else if (d.color) change(() => { const i = item(); i.colors = [...colorsOf(i)]; i.colors[+d.color] = t.value; }, { tag: 'color', what: 'geometry' });
     else if ('text' in d) change(() => { item().src = t.value; }, { tag: 'text', what: 'geometry' });
     else if ('name' in d) change(() => { current().name = t.value; }, { tag: 'name', what: 'geometry' });
   });
