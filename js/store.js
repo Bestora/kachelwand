@@ -112,7 +112,7 @@ export async function blobUrl(id) {
 }
 
 export async function dropUnusedFiles() {
-  const used = new Set(store.state.surfaces.flatMap((s) => s.items.map((i) => i.src)));
+  const used = new Set(store.state.surfaces.flatMap((s) => [...s.items, ...(s.pool || [])].map((i) => i.src)));
   const keys = await tx('readonly', (s) => s.getAllKeys());
   for (const k of keys) if (!used.has(k)) await tx('readwrite', (s) => s.delete(k));
 }

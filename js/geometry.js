@@ -63,3 +63,13 @@ export function itemIndex(surface, c, r, step) {
   const offset = surface.spread === 'columns' ? c : surface.spread === 'checker' ? c + r : 0;
   return (surface.at + step + offset) % n;
 }
+
+/** Alle Inhalte einer Fläche: Playlist und einzeln belegte Kacheln. */
+export const allItems = (s) => [...s.items, ...(s.pool || [])];
+
+/** Inhalt einer Kachel. Eine eigene Belegung (s.cells) geht vor; 'off' lässt die Kachel dunkel. */
+export function itemFor(s, c, r, step) {
+  const own = s.spread === 'span' ? undefined : s.cells?.[c + ',' + r];
+  if (own === 'off') return undefined;
+  return (own && s.pool?.find((i) => i.id === own)) || s.items[itemIndex(s, c, r, step)];
+}

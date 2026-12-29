@@ -4,7 +4,7 @@ globalThis.addEventListener = () => {};
 globalThis.document = { addEventListener() {} };
 globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.indexedDB = { open: () => ({}) };
-const { homography, project, isConvex, tileRects, itemIndex } = await import('../js/geometry.js');
+const { homography, project, isConvex, tileRects, itemIndex, itemFor } = await import('../js/geometry.js');
 const { parseUrl } = await import('../js/content.js');
 
 test('Homographie trifft alle vier Ecken', () => {
@@ -37,4 +37,9 @@ test('Links werden erkannt', () => {
   assert.equal(parseUrl('https://x.de/clip.mp4').type, 'video');
   assert.equal(parseUrl('https://x.de/seite').type, 'probe');
   assert.equal(parseUrl('javascript:alert(1)'), null);
+});
+test('Einzelne Kacheln gehen vor', () => {
+  const s = { items: [{ id: 'a' }], pool: [{ id: 'b' }], cells: { '1,0': 'b', '2,0': 'off', '3,0': 'weg' }, at: 0, spread: 'same' };
+  assert.deepEqual([0, 1, 2, 3].map((c) => itemFor(s, c, 0, 0)?.id), ['a', 'b', undefined, 'a']);
+  assert.equal(itemFor({ ...s, spread: 'span' }, 1, 0, 0).id, 'a');
 });

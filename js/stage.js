@@ -1,5 +1,5 @@
 import { store, current, change, emit } from './store.js';
-import { homography, project, toCss, isConvex, baseSize, tileRects, itemIndex } from './geometry.js';
+import { homography, project, toCss, isConvex, baseSize, tileRects, itemFor, allItems } from './geometry.js';
 import { createLayer, fitLayer } from './content.js';
 import { visualFor, paint } from './visuals.js';
 
@@ -7,7 +7,7 @@ const stage = document.getElementById('stage');
 const overlay = document.getElementById('overlay');
 const handles = document.getElementById('handles');
 const views = new Map(); // surface.id → { el, sig, slots, box, m, states }
-export const ui = { grid: false, fine: false, show: false, remote: null, link: '', onError: () => {} };
+export const ui = { grid: false, fine: false, show: false, remote: null, link: '', cells: new Set(), onError: () => {} };
 
 /** Koordinaten der Wand. Am iPad 1:1, in der Fernsteuerung verkleinert auf dessen Maße. */
 const view = { w: 0, h: 0, k: 1, x: 0, y: 0 };
@@ -15,7 +15,8 @@ function measure() {
   const size = ui.remote?.size;
   if (size) {
     const phone = innerWidth <= 700;
-    const aw = phone ? innerWidth : innerWidth - 344, ah = phone ? innerHeight * .4 : innerHeight;
+    const aw = phone ? innerWidth : innerWidth - 344, ah = phone ? Math.min(innerHeight * .42, innerWidth * size[1] / size[0]) : innerHeight;
+    document.body.style.setProperty('--view', phone ? Math.round(ah) + 'px' : '0px');
     const k = Math.min(aw / size[0], ah / size[1]);
     Object.assign(view, { w: size[0], h: size[1], k, x: (aw - size[0] * k) / 2 + (!phone && store.state.side === 'left' ? 344 : 0), y: (ah - size[1] * k) / 2 });
   } else Object.assign(view, { w: innerWidth, h: innerHeight, k: 1, x: 0, y: 0 });
@@ -64,7 +65,7 @@ function layout(s) {
 }
 
 function refit(s, slot) {
-  const item = slot.layer && s.items.find((i) => i.id === slot.layer.itemId);
+  const item = slot.layer && allItems(s).find((i) => i.id === slot.layer.itemId);
   if (item) fitLayer(slot.layer, item, slot.box.w, slot.box.h);
 }
 
@@ -103,7 +104,7 @@ export function tick(ms) {
     const step = s.every > 0 ? Math.floor(Math.max(0, t - v.since) / s.every) : 0;
     const drawn = new Map(); // gleiches Muster nur einmal rechnen, dann kopieren
     for (const slot of v.slots) {
-      const item = s.items[itemIndex(s, slot.c, slot.r, step)];
+      const item = itemFor(s, slot.c, slot.r, step);
       const key = item ? item.id + item.type + (item.type === 'text' ? '' : item.src) : '';
       if (key !== slot.key) { slot.key = key; swap(s, slot, item); }
       const canvas = slot.layer?.node;
@@ -121,12 +122,12 @@ export function tick(ms) {
 const poly = (pts) => pts.map((p) => p.map((n) => n.toFixed(1)).join(',')).join(' ');
 
 function drawOverlay() {
-  if (ui.show) return;
+  if (ui.show && !ui.grid) return;
   overlay.innerHTML = store.state.surfaces.map((s) => {
     const v = views.get(s.id), sel = s.id === store.selected;
     const tiles = ui.grid || sel ? v.rects.map((r) => {
       const q = [[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.h], [r.x, r.y + r.h]].map(([x, y]) => project(v.m, x, y));
-      return `<polygon class="cell" points="${poly(q)}"/>`;
+      return `<polygon class="cell${sel && ui.cells.has(r.c + ',' + r.r) ? ' picked' : ''}" points="${poly(q)}"/>`;
     }).join('') : '';
     return `<g class="${sel ? 'sel' : ''}">${tiles}<polygon class="body" data-id="${s.id}" points="${poly(toPx(s.pts))}"/></g>`;
   }).join('');
@@ -148,6 +149,19 @@ function moveCorner(i, dx, dy, tag) {
   const s = current();
   const pts = s.pts.map((p, k) => (k === i ? [p[0] + dx / view.w, p[1] + dy / view.h] : p));
   if (okay(pts)) change(() => { s.pts = pts; }, { tag, what: 'geometry' });
+}
+
+/** Tipp auf eine Kachel der gewählten Fläche: an- oder abwählen. */
+function pickCell([x, y]) {
+  const s = current(), v = s && views.get(s.id);
+  if (!v || v.rects.length < 2) return;
+  const inside = (r) => {
+    const q = [[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.h], [r.x, r.y + r.h]].map(([a, b]) => project(v.m, a, b));
+    const side = q.map((p, i) => { const n = q[(i + 1) % 4]; return Math.sign((n[0] - p[0]) * (y - p[1]) - (n[1] - p[1]) * (x - p[0])); });
+    return side.every((d) => d === side[0]);
+  };
+  const hit = v.rects.find(inside);
+  if (hit) ui.onPick(hit.c + ',' + hit.r);
 }
 
 /** Ziehen ist relativ: Der Finger muss die Ecke nicht verdecken, man schaut an die Wand. */
@@ -177,12 +191,13 @@ export function initGestures() {
     moveCorner(+h.dataset.i, d[0] * k, d[1] * k, 'key');
   });
 
-  let tag = '';
+  let tag = '', tap = null;
   overlay.addEventListener('pointerdown', (e) => {
     const id = e.target.dataset?.id;
     if (!id && !touches.size) return;
     e.preventDefault();
-    if (id && !touches.size && id !== store.selected) { store.selected = id; emit(); }
+    tap = !touches.size && id === store.selected ? [e.clientX, e.clientY] : null;
+    if (id && !touches.size && id !== store.selected) { store.selected = id; ui.cells.clear(); emit(); }
     if (!touches.size) tag = 'body' + Date.now();
     overlay.setPointerCapture(e.pointerId);
     touches.set(e.pointerId, at(e));
@@ -191,6 +206,8 @@ export function initGestures() {
   overlay.addEventListener('pointermove', (e) => {
     const s = current();
     if (!touches.has(e.pointerId) || !s) return;
+    if (tap && Math.hypot(e.clientX - tap[0], e.clientY - tap[1]) < 8) return; // Antippen soll nichts verschieben
+    if (tap) { touches.set(e.pointerId, at(e)); tap = null; return; }
     const before = [...touches.values()].slice(0, 2);
     touches.set(e.pointerId, at(e));
     const after = [...touches.values()].slice(0, 2);
@@ -211,6 +228,8 @@ export function initGestures() {
     if (okay(pts)) change(() => { s.pts = pts; }, { tag, what: 'geometry' });
   });
   const end = (e) => {
+    if (tap && e.type === 'pointerup' && e.currentTarget === overlay) pickCell(at(e));
+    tap = null;
     touches.delete(e.pointerId);
     if (drag?.id === e.pointerId) drag = null;
     if (!touches.size && !drag) document.body.classList.remove('dragging');

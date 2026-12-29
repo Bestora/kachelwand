@@ -1,7 +1,9 @@
 import { store, current, change, undo, emit, makeItem, makeSurface, saveFile, uid } from './store.js';
 import { VISUALS, GROUPS, TEXT, visualFor, paint } from './visuals.js';
 import { resolveUrl } from './content.js';
+import { SCENES, applyScene, visualItem } from './scenes.js';
 import { ui, layoutAll } from './stage.js';
+import { allItems } from './geometry.js';
 
 const panel = document.getElementById('panel');
 const file = document.getElementById('file');
@@ -19,7 +21,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const seg = (name, value, opts) => `<div class="seg" role="group">${opts.map(([v, l]) =>
   `<button type="button" data-set="${name}" data-v="${v}" aria-pressed="${String(value) === String(v)}">${l}</button>`).join('')}</div>`;
 const slider = (label, name, v, min, max, step, text) =>
-  `<label class="row"><span>${label}</span><input type="range" data-num="${name}" min="${min}" max="${max}" step="${step}" value="${v}"><output>${text}</output></label>`;
+  `<label class="row slide"><span>${label}</span><input type="range" data-num="${name}" min="${min}" max="${max}" step="${step}" value="${v}"><output>${text}</output></label>`;
 const stepper = (label, name, v) =>
   `<div class="row"><span>${label}</span><span class="step"><button type="button" data-step="${name}" data-d="-1" aria-label="${label} weniger">−</button><b>${v}</b><button type="button" data-step="${name}" data-d="1" aria-label="${label} mehr">+</button></span></div>`;
 
@@ -52,71 +54,131 @@ function itemRow(i, idx, s) {
     </div>` : ''}</li>`;
 }
 
-function remoteHead(r) {
-  const list = Object.entries(r.walls);
-  return `<p id="linkState">${esc(r.status)}</p>${list.length > 1 || (list.length && !r.active) ? `<div class="walls">${list.map(([id, w]) =>
-    `<button type="button" data-wall="${id}" aria-pressed="${id === r.active}">${esc(w.label)}</button>`).join('')}</div>` : ''}`;
+let tab = 'look', add = false;
+const TABS = [['look', 'Motive'], ['items', 'Inhalt'], ['tiles', 'Raster'], ['area', 'Fläche']];
+const ICON = {
+  undo: '<path d="M8 5 4 9l4 4M4 9h9a5 5 0 0 1 0 10h-3"/>',
+  grid: '<path d="M3 4h18v16H3zM9 4v16M15 4v16M3 12h18"/>',
+  fine: '<circle cx="12" cy="12" r="5"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>',
+  side: '<path d="M7 8l-4 4 4 4M17 8l4 4-4 4M3 12h18"/>',
+  hide: '<path d="M3 3l18 18M10 5.5a10 10 0 0 1 11 6.5 14 14 0 0 1-2.5 3.700M6 7a14 14 0 0 0-3 5c2 4 5 6.5 9 6.5 1.300 0 2.500-.3 3.600-.8"/>',
+};
+const icon = (act, label, extra = '') => `<button type="button" class="icon" data-act="${act}" aria-label="${label}" title="${label}" ${extra}><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[act]}</svg></button>`;
+const thumbButton = (attr, key, name) => `<button type="button" ${attr}="${key}"><canvas width="288" height="192"></canvas><span>${name}</span></button>`;
+
+/** Kleine Karte der Kacheln: antippen wählt, das nächste Motiv landet nur dort. */
+function cellMap(s) {
+  if (s.cols * s.rows < 2) return '';
+  const n = ui.cells.size;
+  const cells = Array.from({ length: s.rows * s.cols }, (_, i) => {
+    const key = (i % s.cols) + ',' + Math.floor(i / s.cols), own = s.cells?.[key];
+    return `<button type="button" data-cell="${key}" class="${own ? (own === 'off' ? 'dark' : 'own') : ''}" aria-pressed="${ui.cells.has(key)}" aria-label="Kachel Spalte ${i % s.cols + 1}, Reihe ${Math.floor(i / s.cols) + 1}"></button>`;
+  }).join('');
+  return `<div class="cells" style="grid-template-columns:repeat(${s.cols},minmax(0,1fr))">${cells}</div>
+    <p>${n ? `${n} ${n === 1 ? 'Kachel' : 'Kacheln'} gewählt. Das nächste Motiv kommt nur dorthin.` : 'Tippe Kacheln an, um sie einzeln zu belegen. Ohne Auswahl gilt das Motiv für alle.'}</p>
+    ${n ? `<div class="btns"><button type="button" data-act="cellsNone">Auswahl aufheben</button><button type="button" data-act="cellsOff">Dunkel</button><button type="button" data-act="cellsReset">Wie die anderen</button></div>` : ''}`;
 }
 
-export function render() {
-  const s = current();
-  const top = panel.querySelector('.scroll')?.scrollTop || 0;
-  document.body.classList.toggle('left', store.state.side === 'left');
-  document.body.classList.toggle('grid', ui.grid);
-  const many = s && s.cols * s.rows > 1;
-  panel.innerHTML = `<header>
-    ${ui.remote ? remoteHead(ui.remote) : ''}
-    <button type="button" class="go" data-act="show">${ui.remote?.show ? 'Show beenden' : 'Show starten'}</button>
-    <div class="btns"><button type="button" data-act="undo" ${store.undo.length ? '' : 'disabled'}>Rückgängig</button><button type="button" data-act="side">Seite wechseln</button>${ui.remote ? '' : '<button type="button" data-act="hide">Ausblenden</button>'}</div>
-    ${ui.remote ? '' : `<p id="linkState">${ui.link}</p>`}
-  </header><div class="scroll">
-  <section><h2>Flächen</h2><div class="shapes">${store.state.surfaces.map((x) =>
-    `<button type="button" data-surface="${x.id}" aria-pressed="${x === s}">${shape(x)}<span>${esc(x.name)}</span></button>`).join('')}
-    <button type="button" data-act="addSurface" class="add"><b>+</b><span>Neue Fläche</span></button></div>
-    <div class="btns"><button type="button" data-act="grid" aria-pressed="${ui.grid}">Gitter zeigen</button><button type="button" data-act="fine" aria-pressed="${ui.fine}">Fein ziehen</button></div>
-  </section>
-  ${s ? `<section><h2>Inhalt</h2>
-    ${s.items.length ? `<ol class="items">${s.items.map((i, k) => itemRow(i, k, s)).join('')}</ol>` : '<p>Diese Fläche ist leer. Füge ein Bild, einen Link oder ein Muster hinzu.</p>'}
-    <form data-form="url"><input type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" name="url" placeholder="Link zu Bild, GIF, Video, YouTube" aria-label="Link"><button>Hinzufügen</button></form>
-    <div class="btns">${ui.remote ? '' : '<button type="button" data-act="file">Vom iPad wählen</button>'}<button type="button" data-act="text">Laufschrift</button></div>
-    ${GROUPS.map(([title, list]) => `<h3>${title}</h3><div class="visuals">${Object.entries(list).map(([k, v]) => `<button type="button" data-visual="${k}"><canvas width="192" height="128"></canvas><span>${v.name}</span></button>`).join('')}</div>`).join('')}
-    ${s.items.length > 1 ? slider('Wechsel alle', 'every', s.every, 0, 120, 1, FORMAT.every(s.every)) : ''}
-    ${many ? `<h3>Verteilung auf die Kacheln</h3>${seg('spread', s.spread, [['span', 'Über alle'], ['same', 'Alle gleich'], ['columns', 'Spalten'], ['checker', 'Schachbrett']])}` : ''}
-  </section>
-  <section><h2>Raster</h2>${stepper('Spalten', 'cols', s.cols)}${stepper('Reihen', 'rows', s.rows)}
+function head() {
+  const r = ui.remote;
+  if (!r) return `<button type="button" class="go" data-act="show">Show starten</button>
+    <div class="tools">${icon('undo', 'Rückgängig', store.undo.length ? '' : 'disabled')}${icon('grid', 'Gitter zeigen', `aria-pressed="${ui.grid}"`)}${icon('fine', 'Fein ziehen', `aria-pressed="${ui.fine}"`)}${icon('side', 'Bedienfeld auf andere Seite')}${icon('hide', 'Bedienfeld ausblenden')}</div>
+    <p id="linkState">${ui.link}</p>`;
+  const walls = Object.entries(r.walls);
+  const pick = walls.length > 1 || (walls.length && !r.active)
+    ? `<select data-wall aria-label="Wand wählen">${r.active ? '' : '<option value="">Wand wählen</option>'}${walls.map(([id, w]) => `<option value="${id}" ${id === r.active ? 'selected' : ''}>${esc(w.label)}</option>`).join('')}</select>` : '';
+  return `<div class="tools">${pick}<button type="button" class="live" data-act="show" aria-pressed="${r.show}">${r.show ? 'Show läuft' : 'Show ist aus'}</button>
+    ${icon('undo', 'Rückgängig', store.undo.length ? '' : 'disabled')}${icon('grid', 'Gitter an der Wand zeigen', `aria-pressed="${ui.grid}"`)}${icon('fine', 'Fein ziehen', `aria-pressed="${ui.fine}"`)}</div>
+    <p id="linkState" class="${r.ok ? 'ok' : ''}">${esc(r.status)}</p>`;
+}
+
+const view = {
+  look: (s) => `<section><h2>Szenen für die ganze Wand</h2><div class="visuals">${Object.entries(SCENES).map(([k, v]) => thumbButton('data-scene', k, v.name)).join('')}</div></section>
+    <section><h2>Nur „${esc(s.name)}“</h2>${cellMap(s)}${ui.cells.size ? '' : seg('add', add, [[false, 'Ersetzen'], [true, 'Dazunehmen']])}
+    ${GROUPS.map(([title, list]) => `<h3>${title}</h3><div class="visuals">${Object.entries(list).map(([k, v]) => thumbButton('data-visual', k, v.name)).join('')}</div>`).join('')}</section>`,
+  items: (s) => `<section><form data-form="url"><input type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" name="url" placeholder="Link: Bild, GIF, Video, YouTube" aria-label="Link zu Bild, GIF, Video oder YouTube"><button>Hinzufügen</button></form>
+    <div class="btns">${ui.remote ? '' : '<button type="button" data-act="file">Vom iPad wählen</button>'}<button type="button" data-act="text">Laufschrift hinzufügen</button></div></section>
+    <section><h2>Läuft auf „${esc(s.name)}“</h2>${s.items.length ? `<ol class="items">${s.items.map((i, k) => itemRow(i, k, s)).join('')}</ol>` : '<p>Noch leer. Füge oben einen Link hinzu oder wähle ein Motiv.</p>'}
+    ${s.items.length > 1 ? slider('Wechsel alle', 'every', s.every, 0, 120, 1, FORMAT.every(s.every)) : ''}</section>
+    ${s.pool?.length ? `<section><h2>Auf einzelnen Kacheln</h2><ol class="items">${s.pool.map((i) => itemRow(i, 0, { items: [i] })).join('')}</ol></section>` : ''}`,
+  tiles: (s) => `<section>${stepper('Spalten', 'cols', s.cols)}${stepper('Reihen', 'rows', s.rows)}
     ${s.cols > 1 ? slider('Fuge senkrecht', 'gapX', s.gapX, 0, .5, .005, FORMAT.gapX(s.gapX)) : ''}
     ${s.rows > 1 ? slider('Fuge waagerecht', 'gapY', s.gapY, 0, .5, .005, FORMAT.gapY(s.gapY)) : ''}
-  </section>
-  <section><h2>Fläche</h2><label class="row"><span>Name</span><input type="text" data-name value="${esc(s.name)}"></label>
+    ${s.cols * s.rows > 1 ? `<h3>Motive auf die Kacheln verteilen</h3>${seg('spread', s.spread, [['span', 'Über alle'], ['same', 'Alle gleich'], ['columns', 'Spalten'], ['checker', 'Schach']])}` : ''}</section>`,
+  area: (s) => `<section><label class="row"><span>Name</span><input type="text" data-name value="${esc(s.name)}"></label>
     ${slider('Helligkeit', 'light', s.light, 0, 1, .01, FORMAT.light(s.light))}
     <h3>Echtes Seitenverhältnis</h3>${seg('aspect', s.aspect, [[0, 'Auto'], [16 / 9, '16:9'], [4 / 3, '4:3'], [1, '1:1'], [9 / 16, '9:16']])}
-    <div class="btns"><button type="button" data-act="copy">Duplizieren</button><button type="button" data-act="front">Nach oben legen</button><button type="button" data-act="removeSurface">Löschen</button></div>
-  </section>` : '<section><p>Tippe auf „Neue Fläche“, um loszulegen.</p></section>'}</div>`;
+    <div class="btns"><button type="button" data-act="copy">Duplizieren</button><button type="button" data-act="front">Nach oben legen</button><button type="button" data-act="removeSurface">Löschen</button></div></section>`,
+};
+
+let shown = '';
+export function render() {
+  const s = current();
+  const same = shown === tab + s?.id;
+  const top = same ? panel.querySelector('.scroll')?.scrollTop || 0 : 0;
+  const chipsAt = panel.querySelector('.chips')?.scrollLeft || 0;
+  shown = tab + s?.id;
+  document.body.classList.toggle('left', store.state.side === 'left');
+  document.body.classList.toggle('grid', ui.grid);
+  panel.innerHTML = `<header>${head()}</header>
+  <div class="chips">${store.state.surfaces.map((x) =>
+    `<button type="button" data-surface="${x.id}" aria-pressed="${x === s}">${shape(x)}<span>${esc(x.name)}</span></button>`).join('')}<button type="button" data-act="addSurface"><span>+ Fläche</span></button></div>
+  <div class="scroll">${s ? view[tab](s) : '<section><p>Tippe auf „+ Fläche“, um loszulegen.</p></section>'}</div>
+  <nav class="tabs">${TABS.map(([k, n]) => `<button type="button" data-tab="${k}" aria-pressed="${k === tab}">${n}</button>`).join('')}</nav>`;
   panel.querySelector('.scroll').scrollTop = top;
-  panel.querySelectorAll('[data-visual]').forEach((b) => {
-    b.querySelector('canvas').getContext('2d').drawImage(thumb(b.dataset.visual), 0, 0);
+  panel.querySelector('.chips').scrollLeft = chipsAt;
+  panel.querySelectorAll('[data-visual], [data-scene]').forEach((b) => {
+    const g = b.querySelector('canvas').getContext('2d'), sc = SCENES[b.dataset.scene];
+    if (!sc) return g.drawImage(thumb(b.dataset.visual), 0, 0);
+    // Szene als kleine Wand: oben die Fläche, unten die Kacheln
+    g.fillRect(0, 0, 288, 192);
+    g.drawImage(thumb(sc.flat[0]), 0, 24, 288, 108, 0, 0, 288, 108);
+    for (let c = 0; c < 4; c++) for (let r = 0; r < 2; r++) {
+      const x = c * 73, y = 114 + r * 40;
+      if (sc.spread === 'span') g.drawImage(thumb(sc.tiles[0]), c * 72, 40 + r * 60, 69, 57, x, y, 69, 37);
+      else g.drawImage(thumb(sc.tiles[(sc.spread === 'checker' ? c + r : c) % sc.tiles.length]), 60, 0, 168, 192, x, y, 69, 37);
+    }
   });
 }
 
 // Vorschaubilder nur einmal zeichnen; ein zweites Mal später, wenn Grafiken geladen sind.
 const thumbs = new Map();
+let repaint;
 function thumb(key) {
   if (!thumbs.has(key)) {
     const c = document.createElement('canvas'), v = VISUALS[key];
-    c.width = 192; c.height = 128;
-    const draw = () => paint(v, c.getContext('2d'), 192, 128, 40003, v.colors, {}, {});
+    c.width = 288; c.height = 192;
+    const draw = () => paint(v, c.getContext('2d'), 288, 192, 40003, v.colors, {}, {});
     draw(); thumbs.set(key, c);
-    setTimeout(() => { draw(); panel.querySelector(`[data-visual="${key}"] canvas`)?.getContext('2d').drawImage(c, 0, 0); }, 1500);
+    setTimeout(() => { draw(); clearTimeout(repaint); repaint = setTimeout(() => { if (tab === 'look' && !panel.contains(document.activeElement)) render(); }, 100); }, 1500);
   }
   return thumbs.get(key);
 }
 
+const tidy = (s) => { s.pool = (s.pool || []).filter((i) => Object.values(s.cells || {}).includes(i.id)); };
+
+/** Belegt die gewählten Kacheln: Inhalt, 'off' für dunkel oder null für „wie die anderen“. */
+function setCells(s, what) {
+  s.cells = { ...s.cells };
+  if (what && s.spread === 'span') s.spread = 'same'; // ein Motiv über alles kennt keine einzelnen Kacheln
+  for (const k of ui.cells) if (what) s.cells[k] = what.id || what; else delete s.cells[k];
+  if (what?.id) s.pool = [...(s.pool || []), what];
+  tidy(s);
+}
+ui.onPick = (key) => { if (!ui.cells.delete(key)) ui.cells.add(key); tab = 'look'; layoutAll(); render(); };
+
 function addItem(item) {
   const s = current();
   if (!s) return;
+  if (ui.cells.size && s.cols * s.rows > 1) {
+    change(() => setCells(s, item));
+    openItem = null; toast('Kacheln belegt. Tippe andere an oder hebe die Auswahl auf.', 2500);
+    return render();
+  }
   if (item.type === 'youtube' && s.spread !== 'span' && s.cols * s.rows > 4) toast('Viele YouTube-Kacheln ruckeln. Flüssiger ist „Über alle“.');
   change(() => { s.items.push(item); s.at = s.items.length - 1; });
   openItem = item.id;
+  if (item.type !== 'visual') tab = 'items';
   render();
 }
 
@@ -125,7 +187,7 @@ const acts = {
   show: () => ui.start(),
   side: () => change((st) => { st.side = st.side === 'left' ? 'right' : 'left'; }),
   hide: () => document.body.classList.add('panel-off'),
-  grid: () => { ui.grid = !ui.grid; layoutAll(); render(); },
+  grid: () => { ui.grid = !ui.grid; layoutAll(); render(); ui.remote?.sync(); },
   fine: () => { ui.fine = !ui.fine; render(); },
   addSurface: () => { const n = makeSurface({ name: 'Fläche ' + (store.state.surfaces.length + 1) }); store.selected = n.id; openItem = null; change((st) => st.surfaces.push(n)); },
   copy: () => {
@@ -142,9 +204,17 @@ const move = (d) => change(() => { const l = current().items, k = l.findIndex((i
 Object.assign(acts, {
   up: () => move(-1), down: () => move(1),
   turn: () => change(() => { const i = item(); i.turn = ((i.turn || 0) + 1) % 4; }),
-  removeItem: () => change(() => { const s = current(); s.items = s.items.filter((i) => i.id !== openItem); s.at = 0; }),
+  removeItem: () => change(() => {
+    const s = current();
+    if (s.items.some((i) => i.id === openItem)) { s.items = s.items.filter((i) => i.id !== openItem); s.at = 0; }
+    for (const k in s.cells || {}) if (s.cells[k] === openItem) delete s.cells[k];
+    tidy(s);
+  }),
+  cellsNone: () => { ui.cells.clear(); layoutAll(); render(); },
+  cellsOff: () => { change(() => setCells(current(), 'off')); acts.cellsNone(); },
+  cellsReset: () => { change(() => setCells(current(), null)); acts.cellsNone(); },
 });
-const item = () => current()?.items.find((i) => i.id === openItem);
+const item = () => current() && allItems(current()).find((i) => i.id === openItem);
 
 /** "i.zoom" meint den geöffneten Inhalt, "cols" die Fläche. */
 const target = (name) => (name.startsWith('i.') ? [item(), name.slice(2)] : [current(), name]);
@@ -155,13 +225,16 @@ export function initPanel() {
     if (!b) return;
     const d = b.dataset;
     if (d.act) acts[d.act]();
-    else if (d.wall) ui.remote.choose(d.wall);
-    else if (d.surface) { store.selected = d.surface; openItem = null; emit(); }
+    else if (d.tab) { tab = d.tab; openItem = null; render(); }
+    else if (d.cell) { const y = panel.querySelector('.scroll').scrollTop; ui.onPick(d.cell); panel.querySelector('.scroll').scrollTop = y; }
+    else if (d.scene) { ui.cells.clear(); change((st) => applyScene(st, d.scene)); openItem = null; }
+    else if (d.surface) { store.selected = d.surface; openItem = null; ui.cells.clear(); emit(); }
     else if (d.item) {
       openItem = openItem === d.item ? null : d.item;
       const s = current(), k = s.items.findIndex((i) => i.id === d.item);
-      if (openItem) change(() => { s.at = k; }, { tag: "at" }); else render();
-    } else if (d.set) {
+      if (openItem && k >= 0) change(() => { s.at = k; }, { tag: 'at' }); else render();
+    } else if (d.set === 'add') { add = d.v === 'true'; render(); }
+    else if (d.set) {
       const [o, k] = target(d.set);
       change(() => { o[k] = k === 'aspect' ? +d.v : d.v; });
     } else if (d.step) {
@@ -172,10 +245,32 @@ export function initPanel() {
         if (d.step === 'rows' && s.rows === 2 && !s.gapY && +d.d > 0) s.gapY = .06;
       });
     } else if (d.visual) {
-      const v = VISUALS[d.visual];
-      addItem(makeItem({ type: 'visual', src: d.visual, name: v.name, colors: [...v.colors] }));
+      const s = current(), it = visualItem(d.visual);
+      if (add || ui.cells.size) { addItem(it); openItem = null; }
+      else change(() => { s.items = [it]; s.at = 0; s.cells = {}; s.pool = []; });
     }
   });
+  // Regler reagieren nur auf seitliches Ziehen und nie auf Antippen, damit Scrollen nichts verstellt.
+  let slide = null;
+  panel.addEventListener('pointerdown', (e) => {
+    const input = e.target.closest('.slide')?.querySelector('input');
+    slide = input ? { input, id: e.pointerId, x: e.clientX, y: e.clientY, from: +input.value, on: false } : null;
+  });
+  panel.addEventListener('pointermove', (e) => {
+    if (!slide || slide.id !== e.pointerId || !(e.buttons & 1)) return;
+    const dx = e.clientX - slide.x, dy = e.clientY - slide.y;
+    if (!slide.on) {
+      if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      Object.assign(slide, { on: true, x: e.clientX });
+      panel.setPointerCapture(e.pointerId);
+      return;
+    }
+    const { input, from } = slide;
+    input.value = from + (dx / input.offsetWidth) * (input.max - input.min);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  for (const t of ['pointerup', 'pointercancel']) panel.addEventListener(t, () => { slide = null; });
+
   // Regler ändern nur die Bühne; das Bedienfeld neu zu bauen würde den Finger vom Regler reißen.
   panel.addEventListener('input', (e) => {
     const t = e.target, d = t.dataset;
@@ -187,7 +282,7 @@ export function initPanel() {
     else if ('text' in d) change(() => { item().src = t.value; }, { tag: 'text', what: 'geometry' });
     else if ('name' in d) change(() => { current().name = t.value; }, { tag: 'name', what: 'geometry' });
   });
-  panel.addEventListener('change', (e) => { if ('name' in e.target.dataset || 'text' in e.target.dataset) render(); });
+  panel.addEventListener('change', (e) => { if ('wall' in e.target.dataset) { if (e.target.value) ui.remote.choose(e.target.value); } else if ('name' in e.target.dataset || 'text' in e.target.dataset) render(); });
   panel.addEventListener('submit', async (e) => {
     e.preventDefault();
     const input = e.target.elements.url, btn = e.target.querySelector('button'), id = store.selected;

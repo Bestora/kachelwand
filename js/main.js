@@ -34,7 +34,8 @@ function setShow(on) {
   ui.show = on;
   body.classList.toggle('show', on);
   localStorage.setItem(SHOW, on ? '1' : '');
-  if (on) { ui.grid = false; stayAwake(); toast('Doppelt tippen zum Bearbeiten', 2500); }
+  document.body.classList.remove('grid'); ui.grid = false;
+  if (on) { stayAwake(); toast('Doppelt tippen zum Bearbeiten', 2500); }
   layoutAll(); render();
   link?.report('state');
 }
@@ -94,6 +95,7 @@ async function startWall() {
       known = JSON.stringify(cmd.state);
       if (known !== JSON.stringify(store.state)) adopt(cmd.state);
       if (cmd.show !== ui.show) setShow(cmd.show);
+      if (!!cmd.grid !== ui.grid) { ui.grid = !!cmd.grid; document.body.classList.toggle('grid', ui.grid); layoutAll(); if (!ui.show) render(); }
       link.report('alive');
     },
   });
