@@ -1,4 +1,5 @@
-import { blobUrl } from './store.js';
+import { blobUrl, store } from './store.js';
+import { youtube } from './youtube.js';
 
 const YT = /(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/|embed\/))([\w-]{11})/;
 
@@ -13,7 +14,7 @@ export function parseUrl(raw) {
   if (url.protocol !== 'https:' || !url.hostname.includes('.')) return null;
 
   const yt = url.href.match(YT);
-  if (yt) return { type: 'youtube', src: yt[1], name: 'YouTube ' + yt[1] };
+  if (yt) return { type: 'youtube', src: yt[1], name: 'YouTube ' + yt[1], tall: /\/shorts\//.test(url.pathname) };
 
   const giphy = url.href.match(/giphy\.com\/(?:gifs|stickers|embed)\/(?:[\w-]*-)?(\w+)/);
   if (giphy) return { type: 'image', src: `https://media.giphy.com/media/${giphy[1]}/giphy.gif`, name: 'Giphy ' + giphy[1] };
@@ -63,17 +64,16 @@ export function createLayer(item, onSize, onError) {
     v.onloadedmetadata = () => { layer.natural = [v.videoWidth || 16, v.videoHeight || 9]; onSize(); v.play().catch(() => {}); };
     v.onerror = onError;
     setSrc(v);
-  } else if (item.type === 'youtube' || item.type === 'web') {
+  } else if (item.type === 'youtube' && store.remote) {
+    // Die Fernsteuerung zeigt nur das Standbild, damit das Netz dem iPad gehört
+    layer.node = new Image(); layer.node.alt = ''; layer.natural = [320, 180];
+    layer.node.src = `https://i.ytimg.com/vi/${item.src}/mqdefault.jpg`;
+  } else if (item.type === 'youtube') {
+    layer.natural = [960, 540]; layer.node = youtube(item.src, onError);
+  } else if (item.type === 'web') {
     const f = layer.node = document.createElement('iframe');
-    f.allow = 'autoplay; encrypted-media; fullscreen';
-    f.referrerPolicy = 'strict-origin-when-cross-origin'; // ohne Referrer lehnt YouTube ab (Fehler 153)
-    if (item.type === 'youtube') {
-      layer.natural = [1280, 720];
-      f.src = `https://www.youtube-nocookie.com/embed/${item.src}?autoplay=1&mute=1&controls=0&loop=1&playlist=${item.src}&playsinline=1&rel=0&iv_load_policy=3&disablekb=1`;
-    } else {
-      f.sandbox = 'allow-scripts allow-same-origin';
-      f.src = item.src;
-    }
+    f.sandbox = 'allow-scripts allow-same-origin';
+    f.src = item.src;
   } else {
     layer.node = document.createElement('canvas');
   }
@@ -87,13 +87,16 @@ export function fitLayer(layer, item, bw, bh) {
   const quarter = (item.turn || 0) % 2 === 1;
   const [fw, fh] = quarter ? [bh, bw] : [bw, bh];
   const web = layer.type === 'web';
+  // YouTube wählt die Bitrate nach Fenstergröße: kleine Flächen brauchen kein großes Video
+  const framed = layer.node.tagName === 'IFRAME' || layer.node.classList.contains('player');
+  if (layer.type === 'youtube' && framed) layer.natural = (Math.max(bw, bh) * item.zoom > 620 ? [960, 540] : [640, 360]).sort((p, q) => (item.tall ? p - q : q - p));
   const [nw, nh] = web ? [1280, (1280 * fh) / fw] : layer.natural || [fw, fh];
   let sx = fw / nw, sy = fh / nh;
   if (item.fit === 'cover') sx = sy = Math.max(sx, sy);
   else if (item.fit === 'contain') sx = sy = Math.min(sx, sy);
 
   let ex = 1, ey = 1;
-  if (layer.node.tagName === 'IFRAME') { st.width = nw + 'px'; st.height = nh + 'px'; ex = sx; ey = sy; }
+  if (framed) { st.width = nw + 'px'; st.height = nh + 'px'; ex = sx; ey = sy; }
   else { st.width = nw * sx + 'px'; st.height = nh * sy + 'px'; }
 
   if (layer.node.tagName === 'CANVAS') {

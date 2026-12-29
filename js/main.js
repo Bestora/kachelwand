@@ -4,6 +4,7 @@ import { render, initPanel, toast } from './panel.js';
 import { VERSION } from './version.js';
 import { wallLink } from './link.js';
 import { startRemote } from './remote.js';
+import { youtubeStuck } from './youtube.js';
 
 const secret = new URLSearchParams(location.hash.slice(1)).get('fern');
 
@@ -87,7 +88,7 @@ async function startWall() {
   let online = false;
   link = await wallLink({
     onState: (on) => { online = on; status(on); },
-    describe: (full) => ({ size: [innerWidth, innerHeight], show: ui.show, device: ipad ? 'iPad' : 'Browser', version: VERSION, applied, ...(full && { state: store.state }) }),
+    describe: (full) => ({ size: [innerWidth, innerHeight], show: ui.show, device: ipad ? 'iPad' : 'Browser', version: VERSION, applied, stuck: youtubeStuck(), ...(full && { state: store.state }) }),
     onCommand: (cmd) => {
       if (cmd.kind === 'reload') return location.reload();
       if (cmd.kind !== 'state' || cmd.ts <= applied || !Array.isArray(cmd.state?.surfaces)) return;

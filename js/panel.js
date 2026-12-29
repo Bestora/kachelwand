@@ -52,6 +52,7 @@ function itemRow(i, idx, s) {
         <h3>Schrift</h3>${seg('i.style', i.style || 'normal', [['normal', 'Normal'], ['fett', 'Fett'], ['gross', 'Groß']])}
         ${slider('Tempo', 'i.speed', i.speed ?? 1, .2, 3, .1, FORMAT.speed(i.speed ?? 1))}` : ''}
       ${v?.arrow ? `<h3>Richtung</h3>${dirPad('i.dir', i.dir)}` : ''}
+      ${i.type === 'youtube' ? seg('i.tall', !!i.tall, [[false, 'Querformat'], [true, 'Hochformat (Short)']]) : ''}
       ${slider('Zoom', 'i.zoom', i.zoom, .2, 5, .01, FORMAT.zoom(i.zoom))}
       ${slider('Links/rechts', 'i.x', i.x, -1, 1, .005, FORMAT.x(i.x))}
       ${slider('Hoch/runter', 'i.y', i.y, -1, 1, .005, FORMAT.y(i.y))}
@@ -260,7 +261,7 @@ export function initPanel() {
     else if (d.set === 'dir') { arrowDir = +d.v; render(); }
     else if (d.set) {
       const [o, k] = target(d.set);
-      change(() => { o[k] = k === 'aspect' || k === 'dir' ? +d.v : d.v; });
+      change(() => { o[k] = k === 'aspect' || k === 'dir' ? +d.v : k === 'tall' ? d.v === 'true' : d.v; });
     } else if (d.step) {
       const s = current();
       change(() => {

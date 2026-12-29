@@ -17,10 +17,11 @@ export async function startRemote(secret, toast) {
   const paint = () => { const el = document.getElementById('linkState'); if (el) { el.textContent = r.status; el.className = r.ok ? 'ok' : ''; } };
   const status = () => {
     const w = r.walls[r.active];
-    r.ok = relay && !!w && Date.now() - w.at < 40000;
+    r.ok = relay && !!w && Date.now() - w.at < 40000 && !w.stuck;
     r.status = !relay ? 'Verbinde … Wenn das so bleibt, sperrt dein Netz die Verbindung. Probier mobile Daten oder schalte VPN und Blocker aus.'
       : !w ? (Object.keys(r.walls).length ? 'Welche Wand willst du steuern?' : 'Suche die Wand … Die Seite muss auf dem iPad offen sein.')
       : Date.now() - w.at > 40000 ? `${w.device} antwortet nicht mehr. Ist die Seite dort noch offen?`
+      : w.stuck ? 'YouTube spielt am iPad gerade nicht. Oft hilft ein anderes Netz oder ein eigenes Video.'
       : sentAt > w.applied + 1500 && Date.now() - sentAt > 2500 ? 'Wird übertragen …' : `Verbunden mit ${w.device}`;
     paint();
   };
