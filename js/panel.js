@@ -113,7 +113,7 @@ const chips = () => `<div class="chips">${store.state.surfaces.map((x) =>
 const view = {
   look: (s) => {
     const list = GROUPS.find(([title]) => title === group)?.[1];
-    return `<section>${seg('group', group, [['Szenen', 'Szenen'], ...GROUPS.map(([title]) => [title, title])])}
+    return `<section><div class="groups">${seg('group', group, [['Szenen', 'Szenen'], ...GROUPS.map(([title]) => [title, title])])}</div>
     ${list ? `${cellMap(s)}${ui.cells.size ? '' : seg('add', add, [[false, 'Ersetzen'], [true, 'Dazunehmen']])}
       ${group === 'Pfeile' ? `<h3>Richtung</h3>${dirPad('dir', arrowDir)}` : ''}
       <div class="visuals">${Object.entries(list).map(([k, v]) => thumbButton('data-visual', k, v.name)).join('')}</div>`
@@ -139,7 +139,7 @@ export function render() {
   const s = current();
   const same = shown === tab + s?.id;
   const top = same ? panel.querySelector('.scroll')?.scrollTop || 0 : 0;
-  const chipsAt = panel.querySelector('.chips')?.scrollLeft || 0;
+  const chipsAt = panel.querySelector('.chips')?.scrollLeft || 0, groupsAt = panel.querySelector('.groups')?.scrollLeft || 0;
   shown = tab + s?.id;
   document.body.classList.toggle('left', store.state.side === 'left');
   document.body.classList.toggle('grid', ui.grid);
@@ -149,6 +149,7 @@ export function render() {
   <nav class="tabs">${TABS.map(([k, n]) => `<button type="button" data-tab="${k}" aria-pressed="${k === tab}">${n}</button>`).join('')}</nav>`;
   panel.querySelector('.scroll').scrollTop = top;
   const row = panel.querySelector('.chips'); if (row) row.scrollLeft = chipsAt;
+  const groups = panel.querySelector('.groups'); if (groups) groups.scrollLeft = groupsAt;
   panel.querySelectorAll('[data-visual], [data-scene]').forEach((b) => {
     const g = b.querySelector('canvas').getContext('2d'), sc = SCENES[b.dataset.scene];
     if (!sc) return g.drawImage(thumb(b.dataset.visual), 0, 0);

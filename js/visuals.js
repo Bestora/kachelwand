@@ -8,6 +8,13 @@ import norden from './visuals/norden.js';
 import muster from './visuals/muster.js';
 import congress from './visuals/congress.js';
 import runner from './visuals/runner.js';
+import schwarm from './visuals/spiel_schwarm.js';
+import strudel from './visuals/spiel_strudel.js';
+import stapel from './visuals/spiel_stapel.js';
+import rennen from './visuals/spiel_rennen.js';
+import presse from './visuals/spiel_presse.js';
+import anker from './visuals/spiel_anker.js';
+import labyrinth from './visuals/spiel_labyrinth.js';
 import pfeile from './visuals/pfeile.js';
 
 const BASIC = {
@@ -15,7 +22,7 @@ const BASIC = {
   solid: { name: 'Farbe', colors: ['#000000', '#000000'], single: true, draw(g, w, h, t, [a]) { fill(g, w, h, a); } },
 };
 
-export const GROUPS = [['40C3', congress], ['Flensburg', { ...treff, ...runner, ...kueste, ...norden, ...labor }], ['Pfeile', pfeile], ['Muster', BASIC]];
+export const GROUPS = [['Spiele', { ...runner, ...schwarm, ...strudel, ...stapel, ...rennen, ...presse, ...anker, ...labyrinth }], ['40C3', congress], ['Flensburg', { ...treff, ...kueste, ...norden, ...labor }], ['Pfeile', pfeile], ['Muster', BASIC]];
 export const VISUALS = Object.assign({}, ...GROUPS.map(([, v]) => v));
 
 export const TEXT = { name: 'Laufschrift', colors: ['#000000', '#ffb75e'], draw(g, w, h, t, [a, b], st, item) {

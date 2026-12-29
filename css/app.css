@@ -137,3 +137,7 @@ form { display: flex; gap: 6px; } form button { flex: none; }
 .waiting .bar { display: none; }
 .remote section { padding-top: 10px; }
 @media (max-width: 700px) { #panel .tabs button { min-height: 48px; } }
+/* Motivgruppen: seitlich wischen, wenn sie nicht in eine Zeile passen */
+.groups { overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }
+.groups .seg { width: max-content; min-width: 100%; }
+#panel .groups .seg button { padding: 0 11px !important; }
