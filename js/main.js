@@ -14,6 +14,10 @@ const standalone = top.navigator.standalone || top.matchMedia('(display-mode: st
 /** Vollbild gehört der Hülle (index.html), damit es ein Neuladen der App übersteht. Geht nur direkt nach einem Tipp. */
 function goFullscreen() {
   const doc = top.document, el = doc.documentElement;
+  // Home-Bildschirm und Kiosk-Apps füllen den Schirm schon; das Browser-Vollbild würde dort nur ein Kreuz einblenden.
+  const sides = (a, b) => [Math.min(a, b), Math.max(a, b)];
+  const [ws, wl] = sides(top.innerWidth, top.innerHeight), [ss, sl] = sides(screen.width, screen.height);
+  if (ws >= ss && wl >= sl) return;
   if (standalone || doc.fullscreenElement || doc.webkitFullscreenElement) return;
   try { (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el)?.catch?.(() => {}); } catch { /* ohne Vollbild weiter */ }
 }
@@ -110,9 +114,11 @@ let registration = null, updated = false;
 const hadWorker = !!sw?.controller;
 sw?.addEventListener('controllerchange', () => { if (hadWorker) updated = true; });
 sw?.register('sw.js', { updateViaCache: 'none' }).then((r) => { registration = r; }).catch(() => {});
+// Eigene Adresse je Neustart, damit auch Kiosk-Apps ohne Service Worker nichts Altes aus dem Zwischenspeicher holen
+const restart = () => location.replace('app.html?t=' + Date.now() + location.hash);
 setInterval(async () => {
   const busy = !ui.show && Date.now() - lastTouch < 60000;
-  if (updated && !busy) return location.reload();
+  if (updated && !busy) return restart();
   try {
     const { version } = await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json();
     if (version === VERSION) return;
@@ -120,9 +126,9 @@ setInterval(async () => {
     else if (registration) {
       await registration.update();
       if (!registration.installing && !registration.waiting && !busy && sessionStorage.getItem('tried') !== version) {
-        sessionStorage.setItem('tried', version); location.reload();
+        sessionStorage.setItem('tried', version); restart();
       }
-    } else if (!busy && sessionStorage.getItem('tried') !== version) { sessionStorage.setItem('tried', version); location.reload(); }
+    } else if (!busy && sessionStorage.getItem('tried') !== version) { sessionStorage.setItem('tried', version); restart(); }
   } catch { /* offline: einfach weiterlaufen */ }
 }, 20000);
 
