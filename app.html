@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Kachelwand</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Kachelwand">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="world">
+<main id="stage" aria-label="Projektion"></main>
+<svg id="overlay" aria-hidden="true"></svg>
+<div id="handles"></div>
+</div>
+<aside id="panel" aria-label="Bedienfeld"></aside>
+<button id="openPanel" type="button">Bedienfeld</button>
+<div id="showLayer"></div>
+<div id="toast" role="status"></div>
+<input id="file" type="file" accept="image/*,video/*" multiple hidden>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -12,19 +12,19 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
-<link rel="stylesheet" href="css/app.css">
+<style>
+:root { --safe-top: env(safe-area-inset-top, 0px); }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
+</style>
 </head>
 <body>
-<div id="world">
-<main id="stage" aria-label="Projektion"></main>
-<svg id="overlay" aria-hidden="true"></svg>
-<div id="handles"></div>
-</div>
-<aside id="panel" aria-label="Bedienfeld"></aside>
-<button id="openPanel" type="button">Bedienfeld</button>
-<div id="showLayer"></div>
-<div id="toast" role="status"></div>
-<input id="file" type="file" accept="image/*,video/*" multiple hidden>
-<script type="module" src="js/main.js"></script>
+<!-- Nur eine Hülle: Sie hält den Vollbildmodus, während sich die App darin bei Updates neu lädt. -->
+<iframe id="app" title="Kachelwand" allow="fullscreen; autoplay; encrypted-media; screen-wake-lock"></iframe>
+<script>
+const app = document.getElementById('app');
+app.src = 'app.html' + location.hash;
+addEventListener('hashchange', () => { app.contentWindow.location.replace('app.html?' + Date.now() + location.hash); });
+</script>
 </body>
 </html>

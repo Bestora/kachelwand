@@ -1,6 +1,6 @@
 // Netz zuerst (damit Updates ankommen), sonst der letzte gespeicherte Stand.
 const CACHE = 'kachelwand';
-const SHELL = ['./', 'css/app.css', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png',
+const SHELL = ['./', 'app.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png',
   ...['main', 'stage', 'panel', 'store', 'content', 'visuals', 'geometry', 'version', 'config', 'mqtt', 'link', 'remote'].map((f) => `js/${f}.js`)];
 
 self.addEventListener('install', (e) => {

@@ -30,7 +30,7 @@ button, input { font: inherit; color: inherit; }
 .handle:focus { outline: none; }
 .handle:focus::before { background: rgb(255 183 94 / .35); }
 
-#panel { position: fixed; top: 0; bottom: 0; right: 0; width: 344px; max-width: 88vw; display: flex; flex-direction: column; background: var(--wall); transition: opacity .15s; padding-top: env(safe-area-inset-top); touch-action: pan-y; }
+#panel { position: fixed; top: 0; bottom: 0; right: 0; width: 344px; max-width: 88vw; display: flex; flex-direction: column; background: var(--wall); transition: opacity .15s; padding-top: var(--safe-top, 0px); touch-action: pan-y; }
 .left #panel { right: auto; left: 0; }
 .dragging #panel { opacity: .12; }
 #panel header { padding: 14px 16px 12px; display: grid; gap: 8px; }

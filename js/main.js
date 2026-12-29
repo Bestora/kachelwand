@@ -9,7 +9,17 @@ const secret = new URLSearchParams(location.hash.slice(1)).get('fern');
 
 const body = document.body;
 const SHOW = 'kachelwand.show';
-const standalone = navigator.standalone || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+const standalone = top.navigator.standalone || top.matchMedia('(display-mode: standalone)').matches;
+
+/** Vollbild gehört der Hülle (index.html), damit es ein Neuladen der App übersteht. Geht nur direkt nach einem Tipp. */
+function goFullscreen() {
+  const doc = top.document, el = doc.documentElement;
+  if (standalone || doc.fullscreenElement || doc.webkitFullscreenElement) return;
+  try { (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el)?.catch?.(() => {}); } catch { /* ohne Vollbild weiter */ }
+}
+const safeTop = () => document.documentElement.style.setProperty('--safe-top', getComputedStyle(top.document.documentElement).getPropertyValue('--safe-top') || '0px');
+safeTop();
+addEventListener('resize', safeTop);
 let link = null, lock = null, lastTouch = Date.now();
 
 async function stayAwake() {
@@ -27,10 +37,7 @@ function setShow(on) {
 
 ui.start = () => {
   setShow(true);
-  const el = document.documentElement;
-  if (!standalone && !document.fullscreenElement) {
-    try { (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el)?.catch?.(() => {}); } catch { /* ohne Vollbild weiter */ }
-  }
+  goFullscreen();
 };
 ui.onError = (item) => { if (!ui.show) toast(`„${item.name}“ lädt nicht. Prüfe den Link oder das Netz.`); };
 
@@ -38,6 +45,7 @@ let lastTap = 0;
 document.getElementById('showLayer').addEventListener('pointerup', () => {
   const now = Date.now();
   if (now - lastTap < 400) setShow(false);
+  else goFullscreen(); // ein Tipp holt das Vollbild zurück, falls es verloren ging
   lastTap = now;
 });
 document.getElementById('openPanel').addEventListener('click', () => body.classList.remove('panel-off'));
