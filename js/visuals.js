@@ -15,6 +15,7 @@ import rennen from './visuals/spiel_rennen.js';
 import presse from './visuals/spiel_presse.js';
 import anker from './visuals/spiel_anker.js';
 import labyrinth from './visuals/spiel_labyrinth.js';
+import flatter from './visuals/spiel_flatter.js';
 import pfeile from './visuals/pfeile.js';
 
 const BASIC = {
@@ -22,7 +23,7 @@ const BASIC = {
   solid: { name: 'Farbe', colors: ['#000000', '#000000'], single: true, draw(g, w, h, t, [a]) { fill(g, w, h, a); } },
 };
 
-export const GROUPS = [['Spiele', { ...runner, ...schwarm, ...strudel, ...stapel, ...rennen, ...presse, ...anker, ...labyrinth }], ['40C3', congress], ['Flensburg', { ...treff, ...kueste, ...norden, ...labor }], ['Pfeile', pfeile], ['Muster', BASIC]];
+export const GROUPS = [['Spiele', { ...runner, ...schwarm, ...strudel, ...stapel, ...rennen, ...presse, ...anker, ...labyrinth, ...flatter }], ['40C3', congress], ['Flensburg', { ...treff, ...kueste, ...norden, ...labor }], ['Pfeile', pfeile], ['Muster', BASIC]];
 export const VISUALS = Object.assign({}, ...GROUPS.map(([, v]) => v));
 
 export const TEXT = { name: 'Laufschrift', colors: ['#000000', '#ffb75e'], draw(g, w, h, t, [a, b], st, item) {
