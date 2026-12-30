@@ -47,7 +47,7 @@ function itemRow(i, idx, s) {
       ${i.type === 'text' ? `<input type="text" data-text value="${esc(i.src)}" placeholder="Text eingeben" aria-label="Text">${slider('Tempo', 'i.speed', i.speed ?? .8, 0, 3, .1, FORMAT.speed(i.speed ?? .8))}` : ''}
       ${v ? `<div class="row"><span>Farben</span><span class="colors"><input type="color" data-color="0" value="${colorsOf(i)[0]}" aria-label="Farbe 1">${v.single ? '' : `<input type="color" data-color="1" value="${colorsOf(i)[1]}" aria-label="Farbe 2">`}</span></div>`
         : seg('i.fit', i.fit, [['cover', 'Füllen'], ['contain', 'Ganz zeigen'], ['fill', 'Strecken']])}
-      ${v?.text ? `<label class="field"><span>Sprüche, einer je Zeile</span><textarea data-led rows="4" autocapitalize="characters" spellcheck="false">${esc(i.text ?? v.text)}</textarea></label>
+      ${v?.text ? `<label class="field"><span>${esc(v.label || "Sprüche, einer je Zeile")}</span><textarea data-led rows="4" autocapitalize="characters" spellcheck="false">${esc(i.text ?? v.text)}</textarea></label>
         ${v.led ? `<p>Symbole im Text: :anker: :fisch: :rakete: :herz:</p>
         <h3>Schrift</h3>${seg('i.style', i.style || 'normal', [['normal', 'Normal'], ['fett', 'Fett'], ['gross', 'Groß']])}` : ''}
         ${slider('Tempo', 'i.speed', i.speed ?? 1, .2, 3, .1, FORMAT.speed(i.speed ?? 1))}` : ''}

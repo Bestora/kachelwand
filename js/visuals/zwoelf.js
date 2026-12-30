@@ -1,189 +1,26 @@
-// 12MIN.ME: Stoppuhr mit Sprechblasen-Zipfel, Vortrags-Countdown, Ablauf, Bühne, IGNITE und Sprüche.
-// Logo und Schrift sind eigene Pfade nach der Vorlage; die übrigen Zeichen folgen der Schrift des Logos.
-import { TAU, fill, mix, hash } from './kit.js';
+// 12MIN.ME: Logo, Vortrags-Countdown, Rednerkarte, Programm, Uhrzeit, Ablauf und Typografie in Bewegung.
+import { TAU, fill, mix, hash, noise } from './kit.js';
+import { KORALLE, GRAU, WEISS, GELB, LUFT, STRICH, eng, ease, zeichen, lettern, breite, letter, zeile, satz, umriss, logo, restuhr } from './zwoelf_schrift.js';
 
-const { sin, cos, abs, min, max, floor, ceil, hypot, atan2, sqrt, PI } = Math;
-const KORALLE = '#f55544', GRAU = '#333333', WEISS = '#ffffff', GELB = '#ffc83d', TUERKIS = '#2fb5a8', INK = '#2b2426';
-const eng = (v, a = 0, b = 1) => min(b, max(a, v));
-const ease = (v) => { v = eng(v); return v * v * (3 - 2 * v); };
-const kreis = (g, x, y, r) => { g.moveTo(x + r, y); g.arc(x, y, r, 0, TAU); };
-/** Fläche mit Kontur */
-const form = (g, c, l, weg) => { g.beginPath(); weg(); if (c) { g.fillStyle = c; g.fill(); } if (l) { g.strokeStyle = INK; g.lineWidth = l; g.stroke(); } };
-/** Zwischenbild je Fläche; neu, sobald sich Größe oder Farben (art) ändern */
-function vorrat(st, art, key, w, h, malen) {
-  if (st.art !== art) { st.art = art; st.bilder = new Map(); }
-  let c = st.bilder.get(key); if (!c) { c = document.createElement('canvas'); c.width = max(1, ceil(w)); c.height = max(1, ceil(h)); malen(c.getContext('2d')); st.bilder.set(key, c); }
-  return c;
-}
-/** Linienzug, wahlweise mit Kontur */
-const zug = (g, c, l, rand, weg) => { g.beginPath(); weg(); if (rand) { g.strokeStyle = INK; g.lineWidth = l + rand * 2; g.stroke(); } g.strokeStyle = c; g.lineWidth = l; g.stroke(); };
-
-/* ---------- Schrift: Mittellinien, Versalhöhe 28. V/H = Viertelbogen, der senkrecht/waagerecht beginnt, m = stumpfer Ansatz an einem anderen Strich ---------- */
-const O = 'M0,14 L0,5.5 V5.5,0 H11,5.5 L11,22.5 V5.5,28 H0,22.5 L0,14', N = 'M0,28 L0,5.5 V5.5,0 H11,5.5 L11,28', U = 'M0,0 L0,22.5 V5.5,28 H11,22.5 L11,0';
-const A = N + ' m0,16.5 L9.5,16.5', PUNKTE = ' M1.9,-7.4 L1.9,-7.3 M9.1,-7.4 L9.1,-7.3';
-const ZEICHEN = {
-  A, N, O, U, 'Ä': A + PUNKTE, 'Ö': O + PUNKTE, 'Ü': U + PUNKTE,
-  B: 'M0,0 L5.5,0 H10.4,6.8 V5.5,13.7 H11,20.9 V5.5,28 L0,28 L0,0 m0,13.7 L5.5,13.7', C: 'M11,7.5 L11,5.5 V5.5,0 H0,5.5 L0,22.5 V5.5,28 H11,22.5 L11,20.5',
-  D: 'M0,0 L5.5,0 H11,5.5 L11,22.5 V5.5,28 L0,28 L0,0', E: 'M11,0 L0,0 L0,28 L11,28 m0,14 L11,14', F: 'M11,0 L0,0 L0,28 m0,14 L9,14',
-  G: 'M11,7.5 L11,5.5 V5.5,0 H0,5.5 L0,22.5 V5.5,28 H11,22.5 L11,15 L7.5,15', H: 'M0,0 L0,28 M11,0 L11,28 m0,14 L9.5,14', I: 'M0,0 L0,28', J: 'M9.5,0 L9.5,23 V4.7,28 H0,23 L0,21',
-  K: 'M0,0 L0,28 M10.5,0 L10.5,6.5 L2.5,14 L10.5,21.5 L10.5,28 m0,14 L2.5,14', L: 'M0,0 L0,28 L10,28', M: 'M0,28 L0,5.6 V5.55,0 H11.1,5.6 L11.1,28 m11.1,5.6 V16.65,0 H22.2,5.6 L22.2,28',
-  P: 'M0,28 L0,0 L5.5,0 H11,7.5 V5.5,15 L1.5,15', Q: O + ' M7,20.5 L11.5,29', R: 'M0,28 L0,0 L5.5,0 H11,7.2 V5.5,14.4 L1.5,14.4 m5.5,14.4 H11,19.9 L11,28', S: 'M11,7.5 L11,5.5 V5.5,0 H0,6.9 V5.5,13.8 H11,20.9 V5.5,28 H0,22.5 L0,20.5',
-  T: 'M0,0 L11,0 m5.5,0 L5.5,28', V: 'M0,0 L0,9 L5.5,28 L11,9 L11,0', W: 'M0,0 L0,22.4 V5.55,28 H11.1,22.4 L11.1,0 m11.1,22.4 V16.65,28 H22.2,22.4 L22.2,0', X: 'M0,0 L0,6 L11,22 L11,28 M11,0 L11,6 L0,22 L0,28',
-  Y: 'M0,0 L0,8.5 V5.5,14 H11,8.5 L11,0 m5.5,14 L5.5,28', Z: 'M0,0 L11,0 L11,5.5 L0,22.5 L0,28 L11,28', 'ß': 'M0,28 L0,5.5 V5.5,0 H10,6.5 V6.5,13 H11,20.5 V5.5,28',
-  0: O, 1: 'M0,0 L4.4,0 L4.4,28', 2: 'M0,8.6 L0,5.6 V5.55,0 H11.1,5.6 L11.1,6.9 L0,20.9 L0,28 L11.1,28', 3: 'M0,7 L0,5.5 V5.5,0 H11,6.9 V5.5,13.8 H11,20.9 V5.5,28 H0,22.5 L0,21 M5.5,13.8 L4,13.8',
-  4: 'M6,0 L6,2.5 L0,16.5 L0,21 L11,21 M7.5,13 L7.5,28', 5: 'M10.5,0 L0,0 L0,11.5 L5.5,11.5 H11,17 L11,22.5 V5.5,28 H0,22.5 L0,21', 6: 'M11,7 L11,5.5 V5.5,0 H0,5.5 L0,22.5 V5.5,28 H11,22.5 L11,17.5 V5.5,12 H0,17.5',
-  7: 'M0,0 L11,0 L11,5.5 L4,19 L4,28', 8: 'M5.5,13.6 H.5,6.8 V5.5,0 H10.5,6.8 V5.5,13.6 H11,20.8 V5.5,28 H0,20.8 V5.5,13.6', 9: 'M0,21 L0,22.5 V5.5,28 H11,22.5 L11,5.5 V5.5,0 H0,5.5 L0,10.5 V5.5,16 H11,10.5',
-  '.': 'M0,25.7 L0,28', ',': 'M0,25.7 L0,30', ':': 'M0,7 L0,8.6 M0,19.4 L0,21', '!': 'M0,0 L0,17.5 M0,25.7 L0,28', '?': 'M0,7 L0,5.5 V5.5,0 H11,5.5 L11,7.5 L5.5,14.5 L5.5,17.5 M5.5,25.7 L5.5,28',
-  "'": 'M0,0 L0,4.5', '"': 'M0,0 L0,4.5 M7,0 L7,4.5', '-': 'M0,15 L7,15', '+': 'M0,15 L9,15 M4.5,10.5 L4.5,19.5', '/': 'M0,28 L9,0', '=': 'M0,10.5 L9,10.5 M0,18.5 L9,18.5',
-};
-const GLEICH = { '’': "'", '‘': "'", '„': '"', '“': '"', '”': '"', '–': '-', '—': '-' };
-const LUFT = 5.3, STRICH = 4.3, ECKE = 1, K = .5523, FREMD = '700 38px "DIN Alternate", "Avenir Next", system-ui, sans-serif';
-const lager = new Map(); let messer;
-/** Zeichen als Pfad: Strich s, eckige Enden mit kleiner Rundung wie im Logo */
-function zeichen(ch, s) {
-  const key = ch + s; if (lager.has(key)) return lager.get(key);
-  const c = GLEICH[ch] || ch, d = ZEICHEN[c]; let z;
-  if (c === ' ') z = { w: 7 - s - LUFT + 3 };
-  else if (!d) { messer ||= document.createElement('canvas').getContext('2d'); messer.font = FREMD; z = { w: max(1, messer.measureText(c).width - s), fremd: c }; }
-  else {
-    const p = new Path2D(), e = new Path2D(), v = s / 2 - ECKE; let w = 0;
-    const ende = (x, y, dx, dy) => { const l = hypot(dx, dy) || 1, X = x + dx / l * v, Y = y + dy / l * v, nx = -dy / l * v, ny = dx / l * v; e.moveTo(X - nx, Y - ny); e.lineTo(X + nx, Y + ny); return [X, Y]; };
-    for (const teil of d.split(/(?=[Mm])/)) {
-      const q = teil.slice(1).trim().split(' ').map((k, i) => { const [x, y] = (i ? k.slice(1) : k).split(',').map(Number); w = max(w, x); return [i ? k[0] : 'M', x, y]; }), n = q.length - 1, zu = q[0][1] === q[n][1] && q[0][2] === q[n][2], stumpf = zu || teil[0] === 'm';
-      const richt = (i, j) => (q[max(i, j)][0] === 'L' ? [q[i][1] - q[j][1], q[i][2] - q[j][2]] : (q[max(i, j)][0] === 'V') === (i < j) ? [0, q[i][2] - q[j][2]] : [q[i][1] - q[j][1], 0]);
-      if (stumpf) p.moveTo(q[0][1], q[0][2]); else { p.moveTo(...ende(q[0][1], q[0][2], ...richt(0, 1))); p.lineTo(q[0][1], q[0][2]); }
-      for (let i = 1; i <= n; i++) {
-        const [k, x, y] = q[i], [, X, Y] = q[i - 1];
-        if (k === 'L') p.lineTo(x, y); else if (k === 'V') p.bezierCurveTo(X, Y + (y - Y) * K, x - (x - X) * K, y, x, y); else p.bezierCurveTo(X + (x - X) * K, Y, x, y - (y - Y) * K, x, y);
-      }
-      if (zu) p.closePath(); else p.lineTo(...ende(q[n][1], q[n][2], ...richt(n, n - 1)));
-    }
-    z = { w, p, e };
-  }
-  lager.set(key, z); return z;
-}
-const trenner = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter() : null;
-const lettern = (s) => (trenner ? Array.from(trenner.segment(s), (x) => x.segment) : Array.from(s)).map((c) => (c === 'ß' ? c : c.toUpperCase()));
-const breite = (s, st = STRICH) => lettern(s).reduce((n, c) => n + zeichen(c, st).w + st + LUFT, -LUFT);
-function letter(g, ch, st, c) {
-  const z = zeichen(ch, st);
-  if (z.fremd) { g.fillStyle = c; g.font = FREMD; g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillText(z.fremd, -st / 2, 28 + st / 2); }
-  else if (z.p) { g.strokeStyle = c; g.lineJoin = 'round'; g.lineCap = 'butt'; g.lineWidth = st; g.stroke(z.p); g.lineCap = 'round'; g.lineWidth = ECKE * 2; g.stroke(z.e); }
-  return z.w;
-}
-/** Zeile ab linker Kante x, Oberkante y, Versalhöhe H. je(i, breite) darf jeden Buchstaben bewegen (Ursprung: Buchstabenmitte), liefert optional die Farbe. */
-function zeile(g, s, x, y, H, c, { st = STRICH, je, mitte } = {}) {
-  const m = H / (28 + st); if (mitte) x -= breite(s, st) * m / 2;
-  g.save(); g.translate(x, y); g.scale(m, m); g.translate(st / 2, st / 2);
-  lettern(s).forEach((ch, i) => {
-    const w = zeichen(ch, st).w; g.save(); let f = c;
-    if (je) { g.translate(w / 2, 14); f = je(i, w) || c; g.translate(-w / 2, -14); }
-    letter(g, ch, st, f); g.restore(); g.translate(w + st + LUFT, 0);
-  });
-  g.restore();
-}
-/** Spruch umbrechen, sodass er in w x h so groß wie möglich steht */
-function satz(text, w, h) {
-  const worte = text.split(/\s+/).filter(Boolean).slice(0, 60).flatMap((s) => { const l = lettern(s), r = []; while (l.length > 22) r.push(l.splice(0, 14).join('') + '-'); r.push(l.join('')); return r; });
-  const n = worte.length, b = worte.map((s) => breite(s)), raum = 7 + LUFT, H = 28 + STRICH, kopf = /[ÄÖÜ]/i.test(text) ? 7 : 0, zl = H + 6 + kopf; let best = { m: 0, zeilen: [] };
-  const weit = (i, j) => { let s = -raum; for (let k = i; k < j; k++) s += b[k] + raum; return s; };
-  let vor = [0, ...Array(n).fill(1 / 0)]; const von = [];
-  for (let z = 1; z <= min(n, 14); z++) {
-    const neu = Array(n + 1).fill(1 / 0), wo = [];
-    for (let j = z; j <= n; j++) for (let i = z - 1; i < j; i++) { const v = max(vor[i], weit(i, j)); if (v < neu[j]) { neu[j] = v; wo[j] = i; } }
-    vor = neu; von[z] = wo; const m = min(w / neu[n], h / (z * zl - 6));
-    if (m > best.m) { const zeilen = []; for (let j = n, q = z; q > 0; q--) { zeilen.unshift(worte.slice(von[q][j], j)); j = von[q][j]; } best = { m, zeilen }; }
-  }
-  const m = best.m, hoch = best.zeilen.length * zl - 6;
-  return { H: H * m, zeilen: best.zeilen.map((ws, i) => ({ s: ws.join(' '), y: (i * zl + kopf - hoch / 2) * m, b: breite(ws.join(' ')) * m })) };
-}
-
-/* ---------- Logo: Ursprung = Mitte des Zifferblatts, Ring 3.73, Gesamthöhe 9.0 (-4.87 bis 4.13) ---------- */
-function umriss(g, plapper = 0) {
-  const R = 3.73, rz = .815, rk = .6, z = 1 + plapper, bx = -2.92 * z, by = 2.9 * z, D = hypot(bx, by), p = R + rk, q = rz + rk;
-  const l = (p * p - q * q + D * D) / (2 * D), hh = sqrt(max(0, p * p - l * l)), ux = bx / D, uy = by / D;
-  const x1 = ux * l + uy * hh, y1 = uy * l - ux * hh, x2 = ux * l - uy * hh, y2 = uy * l + ux * hh; // Kehlen unten und links
-  const [ux1, uy1, lx, ly] = y1 > y2 ? [x1, y1, x2, y2] : [x2, y2, x1, y1];
-  g.arc(0, 0, R, atan2(ly, lx), atan2(uy1, ux1));
-  g.arc(ux1, uy1, rk, atan2(-uy1, -ux1), atan2(by - uy1, bx - ux1), true);
-  g.arc(bx, by, rz, atan2(uy1 - by, ux1 - bx), atan2(ly - by, lx - bx));
-  g.arc(lx, ly, rk, atan2(by - ly, bx - lx), atan2(-ly, -lx), true); g.closePath();
-}
-function zeiger(g, lang, w, d = 0) {
-  const r = .97, l = d - .4, m = d + .4;
-  g.save(); g.rotate(w); g.beginPath(); g.moveTo(l, -sqrt(r * r - l * l)); g.lineTo(l, -lang); g.arc(d, -lang, .4, PI, 0); g.lineTo(m, -sqrt(r * r - m * m));
-  g.arc(0, 0, r, atan2(-sqrt(r * r - m * m), m), atan2(-sqrt(r * r - l * l), l), true); g.fill(); g.restore();
-}
-function logo(g, c, { klick = 0, plapper = 0, kurz = 0, lang = 0, zeigen = true, innen } = {}) {
-  g.lineJoin = 'round'; g.lineCap = 'round'; g.fillStyle = g.strokeStyle = c;
-  for (const w of [-1, 0, 1]) { g.save(); g.rotate(w * PI / 4); g.translate(0, w ? (w < 0 ? .04 : 0) : klick * .3); g.fillRect(-.405, -4.55, .81, .75); g.lineWidth = .4; g.beginPath(); g.moveTo(-.6, -4.67); g.lineTo(.6, -4.67); g.stroke(); g.restore(); }
-  g.beginPath(); umriss(g, plapper); if (innen) { g.fillStyle = innen; g.fill(); g.fillStyle = c; } g.lineWidth = .8; g.stroke();
-  if (zeigen) { zeiger(g, 1.95, kurz, -.02); zeiger(g, 2.38, PI / 4 + lang, .127); g.beginPath(); g.arc(0, 0, .88, 0, TAU); g.fill(); }
-}
-/** Stoppuhr, deren Ring leerläuft: rest 1..0 */
-function restuhr(g, c, matt, rest, o = {}) {
-  logo(g, matt, { ...o, zeigen: false }); if (rest > 0) { g.save(); g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 9, -PI / 2 + (1 - eng(rest)) * TAU, PI * 1.5); g.closePath(); g.clip(); logo(g, c, { ...o, innen: null, zeigen: false }); g.restore(); }
-  if (o.zeigen !== false) { g.fillStyle = c; zeiger(g, 2.38, (1 - rest) * TAU); g.beginPath(); g.arc(0, 0, .88, 0, TAU); g.fill(); }
-}
-
-/* ---------- Leute ---------- */
-const HEMD = [GELB, TUERKIS, WEISS, '#7d6ff2', '#ff9440', '#4f9be8'], HAUT = ['#ffd9b8', '#e8a878', '#a86a42', '#7a4b2e', '#f6c6a2'], HAAR = ['#4a2f22', '#c9552b', '#f0c05a', '#9aa0ad', '#241d1d'];
-const person = (k) => { const i = (((k * 3) % 5) + 5) % 5, z = hash(k, 3); return { c: HEMD[((k % 6) + 6) % 6], haut: HAUT[i], haar: HAAR[i === 2 || i === 3 ? [0, 4, 3][floor(z * 3)] : floor(z * 5)], frisur: floor(hash(k, 4) * 6) }; };
-/** Figur, Füße bei 0,0, etwa 1.25 hoch. links/rechts = Hände, geh = Schrittphase */
-function mensch(g, p, { links = [-.3, -.42], rechts = [.3, -.42], geh, mund = 0, weit = 0, blick = 0, baumel, l = .03 } = {}) {
-  g.lineCap = g.lineJoin = 'round';
-  for (const s of [-1, 1]) {
-    const f = geh != null ? sin(geh + s * PI / 2) * .16 : baumel != null ? sin(baumel + s) * .07 : s * .03, hoch = geh != null ? max(0, cos(geh + s * PI / 2)) * .07 : 0;
-    zug(g, '#4a4f63', .1, l, () => { g.moveTo(s * .08, -.4); g.lineTo(s * .08 + f, -.05 - hoch); });
-    form(g, WEISS, l, () => g.ellipse(s * .08 + f + .03, -.035 - hoch, .085, .045, 0, 0, TAU));
-  }
-  const arm = (s, [x, y]) => { zug(g, p.c, .1, l, () => { g.moveTo(s * .15, -.68); g.quadraticCurveTo(s * .15 + (x - s * .15) * .35 + s * .09, (-.68 + y) / 2 + .1, x, y); }); form(g, p.haut, l, () => g.arc(x, y, .06, 0, TAU)); };
-  arm(-1, links);
-  form(g, p.c, l, () => g.roundRect(-.19, -.79, .38, .45, [.14, .14, .07, .07]));
-  const kx = blick * .02, ky = -1;
-  if (p.frisur === 3) form(g, p.haar, l, () => g.roundRect(kx - .25, ky - .23, .5, .5, [.24, .24, .1, .1]));
-  if (p.frisur === 4) form(g, p.haar, l, () => g.arc(kx, ky - .08, .29, 0, TAU));
-  if (p.frisur === 1) form(g, p.haar, l, () => g.arc(kx, ky - .27, .1, 0, TAU));
-  form(g, p.haut, l, () => g.arc(kx, ky, .21, 0, TAU));
-  if (p.frisur !== 2) form(g, p.frisur === 5 ? KORALLE : p.haar, l * .8, () => { g.arc(kx, ky, .215, PI * 1.1, PI * 1.9); g.quadraticCurveTo(kx + .08, ky - .2, kx - .2, ky - .07); });
-  else form(g, p.haar, l * .8, () => { g.arc(kx, ky, .213, PI * .08, PI * .92); g.quadraticCurveTo(kx, ky + .02, kx + .21, ky + .05); });
-  const ex = kx + blick * .06, my = ky + .1;
-  for (const s of [-1, 1]) { if (weit) form(g, WEISS, l * .5, () => g.arc(ex + s * .08, ky - .02, .058, 0, TAU)); form(g, INK, 0, () => g.arc(ex + s * .08 + blick * .012, ky - .02, .027, 0, TAU)); }
-  if (mund > .05) form(g, '#7a1f22', l * .6, () => g.ellipse(ex, my, .05, .012 + .05 * mund, 0, 0, TAU)); else { g.strokeStyle = INK; g.lineWidth = l * .9; g.beginPath(); g.arc(ex, my - .045, .07, .5, PI - .5); g.stroke(); }
-  arm(1, rechts);
-}
-function mikro(g, x, l = .03) { // Ständer mit Fuß bei x
-  zug(g, '#8b909e', .035, l * .7, () => { g.moveTo(x - .13, 0); g.lineTo(x + .13, 0); g.moveTo(x, 0); g.lineTo(x, -.72); g.lineTo(x - .09, -.8); });
-  g.save(); g.translate(x - .1, -.82); g.rotate(-.7); form(g, '#d5d9e2', l, () => g.roundRect(-.055, -.12, .11, .17, .055)); g.restore();
-}
-/** Publikum von hinten am unteren Rand; froh 0..1 = klatschende Hände über den Köpfen */
-function publikum(g, w, h, u, t, froh, st) {
-  const l = .035, art = `${w}|${h}`, ab = u * .86, n = ceil(w / ab / 2) + 1;
-  for (const reihe of [0, 1]) for (let i = -n; i <= n; i++) {
-    const k = i * 7 + reihe * 3, p = person(k + 40), x = w / 2 + (i + reihe * .5 + (hash(k, 8) - .5) * .2) * ab; if (x < -u || x > w + u) continue;
-    const hops = froh * abs(sin(t * 4.5 + hash(k, 9) * 5)) * .1, y = h - u * (.5 - reihe * .26 + .08 * hash(k, 5) + hops) + sin(t * .9 + k) * u * .012;
-    if (froh > .02 && hash(k, 6) < .8) { // Arme schieben sich hinter dem Rücken hoch, Klatschen = schmaler und breiter
-      const arme = vorrat(st, art, 'arme' + k, u * .84, u * .95, (g) => {
-        g.scale(u, u); g.translate(.42, .65); g.lineCap = g.lineJoin = 'round'; zug(g, p.c, .09, l, () => { for (const s of [-1, 1]) { g.moveTo(s * .24, .25); g.quadraticCurveTo(s * .37, 0, s * .2, -.5); } });
-        form(g, p.haut, l, () => { for (const s of [-1, 1]) { g.moveTo(s * .2 + .06, -.5); g.ellipse(s * .2, -.5, .06, .085, 0, 0, TAU); } });
-      }), z = .84 * (.86 + .24 * sin(t * 9 + hash(k, 9) * 6)) * u;
-      g.drawImage(arme, x - z / 2, y - u * .65 + (1 - froh) * u * .55, z, u * .95);
-    }
-    g.drawImage(vorrat(st, art, 'kopf' + k, u * .72, u * 1.32, (g) => {
-      g.scale(u, u); g.translate(.36, .4); form(g, p.c, l, () => g.roundRect(-.32, .17, .64, .7, .2));
-      if (p.frisur === 1) form(g, p.haar, l, () => g.arc(0, -.24, .1, 0, TAU));
-      for (const s of [-1, 1]) form(g, p.haut, l, () => g.arc(s * .2, .02, .05, 0, TAU));
-      form(g, p.frisur === 2 ? p.haut : p.frisur === 5 ? KORALLE : p.haar, l, () => (p.frisur === 3 ? g.roundRect(-.23, -.2, .46, .5, [.22, .22, .1, .1]) : g.arc(0, 0, p.frisur === 4 ? .27 : .21, 0, TAU)));
-    }), x - u * .36, y - u * .4);
+const { sin, cos, abs, min, max, floor, ceil, round, hypot, atan2, PI } = Math;
+/** Breite einer Zeile bei Versalhöhe H, und größte Höhe bis H, mit der sie in w passt */
+const weite = (s, H, st = STRICH) => breite(s, st) * H / (28 + st), passt = (s, w, H, st = STRICH) => min(H, w / breite(s, st) * (28 + st));
+/** Lesbare Schriftfarbe auf einem Grund */
+const auf = (c) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return r * .3 + g * .59 + b * .11 > 165 ? GRAU : WEISS; };
+/** 60 Striche rund um die Fläche, Beginn oben in der Mitte */
+function rahmen(g, w, h, farbe) {
+  const m = min(w, h) * .05, B = w - 2 * m, Hh = h - 2 * m, um = 2 * (B + Hh); g.lineCap = 'round';
+  for (let i = 0; i < 60; i++) {
+    let d = (i / 60 * um + B / 2) % um, x, y, dx = 0, dy = 0; const l = m * (i % 5 ? .5 : 1.1);
+    if (d < B) { x = m + d; y = m; dy = l; } else if ((d -= B) < Hh) { x = w - m; y = m + d; dx = -l; } else if ((d -= Hh) < B) { x = w - m - d; y = h - m; dy = -l; } else { d -= B; x = m; y = h - m - d; dx = l; }
+    g.strokeStyle = farbe(i); g.lineWidth = m * (i % 5 ? .2 : .32); g.beginPath(); g.moveTo(x, y); g.lineTo(x + dx, y + dy); g.stroke();
   }
 }
-function konfetti(g, w, h, t, menge) {
-  const F = [WEISS, GELB, TUERKIS, GRAU, '#ffb3a8'], s = max(3, min(w, h) * .035), n = floor(eng(w * h / 3600, 16, 70) * menge);
-  for (let i = 0; i < n; i++) {
-    const v = .09 + .08 * hash(i, 1), y = ((t * v + hash(i, 2)) % 1) * 1.15 - .08, x = hash(i, 3) + .03 * sin(t * 1.3 + i);
-    g.save(); g.translate(x * w, y * h); g.rotate(t * (hash(i, 4) - .5) * 3 + i); g.scale(1, .35 + .65 * abs(cos(t * 1.7 + i))); g.fillStyle = F[i % 5]; g.fillRect(-s / 2, -s * .3, s, s * .6); g.restore();
-  }
+/** Zwölf Felder für zwölf Minuten, f = Anteil 0..1 */
+function zwoelfer(g, x, y, B, H, f, an, aus) {
+  const s = B / 12; for (let i = 0; i < 12; i++) { const q = eng(f * 12 - i), b = s * .8; g.fillStyle = aus; g.fillRect(x + i * s, y, b, H); if (q) { g.fillStyle = an; g.fillRect(x + i * s, y, b * q, H); } }
 }
+const zeilenVon = (item, vorgabe) => String(item?.text ?? vorgabe).split('\n').map((s) => s.trim()).filter(Boolean).slice(0, 40);
 
 /* ---------- 1. Logo ---------- */
 function zwlogo(g, w, h, t, [a, b]) {
@@ -193,14 +30,7 @@ function zwlogo(g, w, h, t, [a, b]) {
   const klick = max(0, 1 - abs(f - .25) / .22), saus = ease((f - .3) / 1.5) * TAU, tick = floor(f) + ease((f % 1 - .6) / .4);
   const reden = ease((f - 3) / .4) * ease((10 - f) / .6), plapper = reden * .06 * (sin(t * 7.3) * .6 + sin(t * 11.9) * .4), wackel = f > .3 ? sin((f - .3) * 11) * .06 * Math.exp(-(f - .3) * 2.6) : 0;
   const o = { klick, plapper, kurz: saus, lang: saus + tick / 12 * TAU };
-  if (min(w, h) >= 200) { // Die ganze Fläche ist ein Zifferblatt: 60 Striche am Rand, die Runde füllt sie
-    const m = min(w, h) * .05, B = w - 2 * m, Hh = h - 2 * m, um = 2 * (B + Hh), jetzt = f / T * 60; g.lineCap = 'round';
-    for (let i = 0; i < 60; i++) {
-      let d = (i / 60 * um + B / 2) % um, x, y, dx = 0, dy = 0; const l = m * (i % 5 ? .5 : 1.1);
-      if (d < B) { x = m + d; y = m; dy = l; } else if ((d -= B) < Hh) { x = w - m; y = m + d; dx = -l; } else if ((d -= Hh) < B) { x = w - m - d; y = h - m; dy = -l; } else { d -= B; x = m; y = h - m - d; dx = l; }
-      g.strokeStyle = mix(a, b, .2 + .8 * eng(jetzt - i)); g.lineWidth = m * (i % 5 ? .2 : .32); g.beginPath(); g.moveTo(x, y); g.lineTo(x + dx, y + dy); g.stroke();
-    }
-  }
+  if (min(w, h) >= 200) rahmen(g, w, h, (i) => mix(a, b, .2 + .8 * eng(f / T * 60 - i))); // Die ganze Fläche ist ein Zifferblatt
   const welle = (i) => { g.translate(0, -reden * 1.6 * max(0, sin(t * 3 - i * .55)) ** 3); };
   const m = breit ? min(w * .84 / ges, h * (w / h > 3.5 ? .8 : .64) / 9) : hoch ? min(w * .8 / 8.3, h * .6 / 9) : min(w * .86 / 8.3, h * .86 / 9) * (min(w, h) >= 200 ? .84 : 1);
   if (breit) g.translate(w / 2 - ges * m / 2 + 4.14 * m, h / 2 + .37 * m); else if (hoch) g.translate(w / 2, h * .42); else g.translate(w / 2, h / 2 + .37 * m);
@@ -249,165 +79,130 @@ function zwtimer(g, w, h, t, [a, b], st, item) {
     const p = -rest, k = ease((60 - p) / 3);
     if (k < 1) { fill(g, w, h, a); uhrzeit(g, w, h, t, 720, WEISS, b, b, true); }
     if (k > 0) {
-      g.globalAlpha = k; fill(g, w, h, mix(a, b, .82)); const key = w + '|' + h; if (st.ende !== key) { st.ende = key; st.satz = satz('KEINE SEKUNDE LÄNGER!', w * .88, h * .56); }
-      const u = min(h * .3, w * .3), auf = .9 + .1 * ease(p / .5), s = st.satz;
-      konfetti(g, w, h, t, ease(p / 2) * (1 - .55 * ease((p - 15) / 30)));
-      g.save(); g.translate(w / 2, h * .36); g.scale(auf, auf); for (const z of s.zeilen) zeile(g, z.s, -z.b / 2, z.y, s.H, WEISS); g.restore();
-      publikum(g, w, h, u, t, ease(p / .8) * (1 - .75 * ease((p - 20) / 25)), st);
+      g.globalAlpha = k; fill(g, w, h, mix(a, b, .82)); const key = w + '|' + h; if (st.ende !== key) { st.ende = key; st.satz = satz('KEINE SEKUNDE LÄNGER!', w * .84, h * .72); }
+      const s = st.satz, auf = .94 + .06 * ease(p / .6), R = hypot(w, h) / 2;
+      for (let j = 0; j < 4; j++) { const q = (p / 8 + j / 4) % 1; if (p / 8 + j / 4 < q + (j ? 1 : 0)) continue; g.globalAlpha = k * .3 * (1 - q); g.strokeStyle = WEISS; g.lineWidth = min(w, h) * .05 * (1 - q * .5); g.beginPath(); g.arc(w / 2, h / 2, R * q, 0, TAU); g.stroke(); }
+      g.globalAlpha = k; g.save(); g.translate(w / 2, h / 2); g.scale(auf, auf); for (const z of s.zeilen) zeile(g, z.s, -z.b / 2, z.y, s.H, WEISS); g.restore();
     }
   }
   g.restore();
 }
 
-/* ---------- 3. Ablauf 12 - 12 - 12 ---------- */
-const AKT = 6;
-function akt(g, i, B, H, t, f, da, [a, b]) {
-  // f = Fortschritt 0..1, da = 1 wenn dieser Akt läuft
-  const grund = [b, a, WEISS][i], schrift = [WEISS, WEISS, b][i], quer = B / H > .85, u = quer ? min(H * .56, B * .4) : min(H * .305, B * .52), p = [{ c: GELB, haut: HAUT[0], haar: HAAR[0], frisur: 1 }, { c: TUERKIS, haut: HAUT[2], haar: HAAR[4], frisur: 4 }, { c: '#7d6ff2', haut: HAUT[4], haar: HAAR[1], frisur: 2 }][i];
-  g.fillStyle = grund; g.fillRect(0, 0, B + 1, H + 1);
-  const by = H * (quer ? .8 : .84), fx = quer ? B / 2 - min(B * .24, H * .55) : B / 2, zx = quer ? B / 2 + min(B * .2, H * .45) : B / 2, zh = quer ? min(H * .4, B * .36) : min(H * .21, B * .5), zy = quer ? H * .15 : H * .065;
-  const wort = ['REDEN', 'FRAGEN', 'PAUSE'][i], wh = min(zh * .36, (quer ? min(B * .46, H * .9) : B * .8) / breite(wort) * 32.3);
-  g.save(); g.translate(zx, zy + zh / 2); const s = 1 + da * .04 * sin(t * 2.6); g.scale(s, s); zeile(g, '12', 0, -zh / 2, zh, schrift, { mitte: true, st: 5.3 }); g.restore();
-  if (wh > 7) zeile(g, wort, zx, zy + zh * 1.2, wh, schrift, { mitte: true });
-  // Podest mit Figur
-  form(g, [mix(b, INK, .3), mix(a, WEISS, .22), mix(WEISS, b, .3)][i], 0, () => g.roundRect(fx - u * .52, by, u * 1.04, H * .895 - by, u * .05));
-  g.save(); g.translate(fx, by - da * abs(sin(t * 3)) * u * .025); g.scale(u, u); const q = t * 5;
-  if (i === 0) {
-    mensch(g, p, { links: [-.34, -.5 - .22 * da * (1 + sin(q * .6))], rechts: [.16, -.62], mund: da * max(0, sin(q * 1.7) * .6 + .4 * sin(q * 2.9)), blick: 1 }); mikro(g, .3);
-    if (da) for (let j = 0; j < 3; j++) { g.strokeStyle = WEISS; g.lineWidth = .05; g.globalAlpha = da * ease(sin(q * .55 - j * .9) + .5); g.beginPath(); g.arc(.12, -.92, .3 + j * .13, -.75, .15); g.stroke(); } g.globalAlpha = 1;
-  } else if (i === 1) {
-    mensch(g, p, { rechts: [.3 + .05 * da * sin(q), -1.02 - .3 * da], links: [-.3, -.42], mund: da * max(0, sin(q * 1.3)) * .7, blick: .4 });
-    g.save(); g.translate(-.42, -1.08 - .06 * da * abs(sin(t * 3 + 1))); g.rotate(-.18 + .1 * da * sin(t * 2.2)); g.scale(.011, .011); g.translate(-5.5, -14); letter(g, '?', 5.5, b); g.restore();
-  } else { // Pause: Becher heben, einmal je Akt trinken
-    const tr = da * ease(sin(t * 2.1) * 1.4), hx = .27 - .14 * tr, hy = -.62 - .2 * tr;
-    g.save(); mensch(g, p, { rechts: [hx, hy], links: [-.28, -.42], blick: .3 }); g.translate(hx, hy - .02); g.rotate(-.5 * tr); zug(g, b, .035, .02, () => g.arc(.13, -.03, .06, -1.5, 1.5)); form(g, b, .03, () => g.roundRect(-.09, -.13, .2, .22, .04)); g.restore();
-    for (const j of [0, 1]) { g.strokeStyle = mix(WEISS, GRAU, .35); g.lineWidth = .035; g.globalAlpha = da * (1 - tr) * .9; g.beginPath(); for (let k = 0; k <= 6; k++) { const y = -.86 - k * .045, x = .24 + j * .09 + sin(k * .9 - t * 3 + j) * .025; k ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); } g.globalAlpha = 1;
+/* ---------- 3. Rednerkarte: je Zeile „Thema | Name“ ---------- */
+const REDNER = 'HIER STEHT DEIN THEMA | DEIN NAME';
+function zwredner(g, w, h, t, [a, b], st, item) {
+  const L = zeilenVon(item, REDNER), T = 12, n = L.length, k = floor(t / T), f = t - k * T, key = w + '|' + h + L.join('\n'), m = min(w, h) * .1, B = w - 2 * m;
+  if (st.key !== key) {
+    st.key = key;
+    st.s = L.map((z) => { const [thema, ...r] = z.split('|').map((x) => x.trim()), name = r.join(' '), NH = name ? passt(name, B, min(h * .13, w * .13)) : 0, s = satz(thema || name, B, h - 2 * m - NH * 2.1); return { s, name, NH, hoch: s.zeilen.length ? s.zeilen[s.zeilen.length - 1].y + s.H - s.zeilen[0].y : 0 }; });
   }
-  g.restore();
-  // Zwölf Punkte: zwölf Minuten
-  const pb = B * .84 / 12, r = min(pb * .36, H * .032); for (let j = 0; j < 12; j++) { const an = ease(f * 12 - j); form(g, mix(i === 2 ? '#f3c9c3' : i ? '#6a6a6a' : '#b83a30', i === 1 ? b : i ? b : WEISS, an), 0, () => g.arc(B * .08 + (j + .5) * pb, H * .935, r * (.8 + .2 * an), 0, TAU)); }
-}
-function zwablauf(g, w, h, t, farben, st) {
-  const f = t / AKT % 3, k = floor(f), q = f - k, v = w / h; g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip(); fill(g, w, h, farben[0]);
-  const lebt = (i) => (i === k ? min(ease(q * 8), ease((1 - q) * 8)) : 0), fort = (i) => (i < k ? 1 : i > k ? 0 : q);
-  const eins = (i, x, y, B, H, f = fort(i), da = lebt(i)) => {
-    if (!da && (f === 0 || f === 1)) { g.drawImage(vorrat(st, w + '|' + h + farben, i + '|' + f, B + 1, H + 1, (c) => akt(c, i, B, H, t, f, 0, farben)), x, y); return; }
-    g.save(); g.translate(x, y); g.beginPath(); g.rect(0, 0, B + .5, H + .5); g.clip(); akt(g, i, B, H, t, f, da, farben); g.restore(); };
-  if (v > 1.45) for (let i = 0; i < 3; i++) eins(i, i * w / 3, 0, w / 3, h);
-  else if (v < .7) for (let i = 0; i < 3; i++) eins(i, 0, i * h / 3, w, h / 3);
-  else { const s = ease((q - .88) / .12); eins(k, -s * w, 0, w, h); if (s > 0) eins((k + 1) % 3, (1 - s) * w, 0, w, h, 0, 0); }
-  g.restore();
+  g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip(); fill(g, w, h, a); const farbe = auf(a);
+  if (!n) { const z = min(w / 10, h / 11); g.translate(w / 2, h / 2 + .37 * z); g.scale(z, z); logo(g, b, { lang: t / 12 * TAU }); g.restore(); return; }
+  const karte = (k, f) => {
+    const { s, name, NH, hoch } = st.s[k % n], frei = n > 1 ? f : 9, y0 = (h - hoch - NH * 2.1) / 2 - (s.zeilen[0]?.y ?? 0), yn = y0 + (s.zeilen[0]?.y ?? 0) + hoch + NH * 1.1;
+    s.zeilen.forEach((z, i) => { const q = ease((frei - .5 - i * .14) / .8); g.save(); g.beginPath(); g.rect(0, y0 + z.y - s.H * .24, w, s.H * 1.32); g.clip(); zeile(g, z.s, m, y0 + z.y + (1 - q) * s.H * 1.4, s.H, farbe); g.restore(); });
+    if (name) { const q = ease((frei - .9) / .8); g.save(); g.beginPath(); g.rect(0, yn - NH * .3, m + (B + m) * q, NH * 1.6); g.clip(); zeile(g, name, m, yn, NH, b); g.restore(); }
+  };
+  if (n > 1 && f > T - .7) { const q = ease((f - T + .7) / .7); g.save(); g.translate(0, -q * h * .25); g.globalAlpha = 1 - q; karte(k, f); g.restore(); } else karte(k, f);
+  // Zeitlinie am unteren Rand: läuft, solange die Karte steht
+  g.fillStyle = b; g.fillRect(0, h - max(2, h * .02), w * (f / T), h); g.restore();
 }
 
-/* ---------- 4. Bühne ---------- */
-function moewe(g, t) { // trägt, was unter ihr hängt; Füße bei 0,0
-  const fl = sin(t * 9) * .5; g.lineJoin = g.lineCap = 'round';
-  zug(g, '#ff8a1f', .04, .02, () => { for (const s of [-1, 1]) { g.moveTo(s * .07, -.16); g.lineTo(s * .1, 0); } });
-  for (const s of [-1, 1]) form(g, s < 0 ? '#c9d2e0' : WEISS, .03, () => { g.moveTo(s * .1, -.38); g.quadraticCurveTo(s * .45, -.62 - fl * .5, s * .95, -.36 - fl * .75); g.quadraticCurveTo(s * .5, -.3 - fl * .2, s * .12, -.2); g.closePath(); });
-  form(g, WEISS, .03, () => g.ellipse(0, -.28, .3, .17, 0, 0, TAU)); form(g, WEISS, .03, () => g.arc(-.27, -.45, .15, 0, TAU));
-  form(g, '#ff9d2e', .025, () => { g.moveTo(-.4, -.5); g.lineTo(-.62, -.41); g.lineTo(-.39, -.38); g.closePath(); }); form(g, INK, 0, () => g.arc(-.31, -.48, .025, 0, TAU));
-}
-function zwbuehne(g, w, h, t, [a, b], st) {
-  const T = 16, k = floor(t / T), f = t - k * T, art = (k + floor(k / 4)) % 4, p = person(k), u = min(h * .39, w * .42), boden = h * .74, ab = min(w * .19, h * .5), mx = w / 2 - ab, l = .03;
-  const rest = 1 - eng((f - 2) / 9), weg = eng((f - 11.6) / 3), froh = ease((f - 12.6) / .7) * ease((15.9 - f) / .8), dunkel = mix(b, INK, .3), schreck = f > 11 && f < 12.4 ? 1 : 0;
-  g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip(); g.lineCap = g.lineJoin = 'round'; fill(g, w, h, a);
-  g.fillStyle = mix(a, WEISS, .6); g.beginPath(); g.moveTo(mx - u * .15, 0); g.lineTo(mx + u * .15, 0); g.lineTo(mx + u * .95, boden); g.lineTo(mx - u * .95, boden); g.fill();
-  // Uhr an der Rückwand
-  const mu = min(h * .52 / 9, w * .35 / 8.3), laut = f > 11 && f < 12.6 ? sin(t * 26) * .05 : 0;
-  g.save(); g.translate(w / 2 + ab, h * .4); g.scale(mu, mu); g.rotate(laut); restuhr(g, b, mix(a, b, .32), rest, { innen: WEISS, klick: max(0, 1 - abs(f - 11.1) / .2), plapper: laut * .8 }); g.restore();
-  // Boden
-  const holz = '#f0b265'; g.fillStyle = holz; g.fillRect(0, boden, w, h * .06); g.fillStyle = mix(b, INK, .55); g.fillRect(0, boden + h * .06, w, h);
-  g.save(); g.translate(mx, boden + h * .03); g.scale(u, u);
-  // Wie die Person die Bühne verlässt
-  const W = w / u; let dx = 0, dy = 0, dreh = 0, sicht = f < 14.8, pose = {}, clip = false;
-  const q = t * 5, red = f > 2 && f < 11;
-  if (f < 2) { dx = (f / 2 - 1) * (mx / u + .5); pose = { geh: t * 9, blick: 1, links: [-.24 + .12 * sin(t * 9), -.45], rechts: [.24 - .12 * sin(t * 9), -.45] }; }
-  else if (red) pose = { links: [-.34 - .04 * sin(q * .7), -.62 - .24 * sin(q * .55)], rechts: [.3 + .04 * sin(q * .4), -.6 - .14 * sin(q * .8 + 1)], mund: max(0, .5 + .5 * sin(q * 1.9)) * (.6 + .4 * sin(q * .7)), blick: sin(t * .8) > -.2 ? 1 : -1 };
-  else pose = { weit: schreck, links: [-.36, -.72], rechts: [.36, -.72], mund: schreck * .5, blick: weg ? 0 : 1 };
-  if (weg > 0) {
-    const wink = [.38, -1.12 + .08 * sin(t * 9)];
-    if (art === 0) { // Haken von rechts
-      const hin = ease(weg / .3), zieh = ease((weg - .36) / .62), ziel = (w - mx) / u + .6; dx = zieh * ziel; dreh = zieh > 0 ? .22 * ease(zieh * 6) : 0;
-      pose = { ...pose, weit: weg < .4 ? 1 : 0, mund: 0, baumel: zieh ? t * 8 : null, links: zieh ? [-.4, -.95 + .08 * sin(t * 9)] : pose.links, rechts: zieh ? [.34, -.6] : pose.rechts };
-      const hx = zieh > 0 ? dx : (1 - hin) * ziel; pose.nach = () => { zug(g, '#d98f3f', .08, l, () => { g.moveTo(hx + W, -.6); g.lineTo(hx + .28, -.6); g.arc(hx + .02, -.6, .26, 0, PI, false); }); };
-    } else if (art === 1) { // Falltür
-      const auf = ease(weg / .12) * ease((1 - weg) / .12), fall = eng((weg - .26) / .22); dy = fall * fall * 2.2; clip = true; sicht = fall < 1;
-      form(g, INK, 0, () => g.ellipse(0, 0, .46 * auf, .1 * auf, 0, 0, TAU)); pose = { ...pose, weit: 1, links: [-.42, -.95 + .1 * sin(t * 12)], rechts: [.42, -.95 - .1 * sin(t * 12)], mund: .3, baumel: t * 9 };
-      const gruss = ease((weg - .55) / .08) * ease((.88 - weg) / .08); if (gruss) pose.nach = () => { g.save(); g.beginPath(); g.rect(-1, -2, 2, 2.02); g.clip(); const y = .3 - .62 * gruss, x = .1 * sin(t * 8); zug(g, p.c, .11, l, () => { g.moveTo(0, .3); g.lineTo(x * .5, y + .1); }); form(g, p.haut, l, () => g.arc(x, y, .08, 0, TAU)); g.restore(); };
-    } else if (art === 2) { // Sprungfeder
-      const ho = ease((weg - .08) / .14) * .55 * (1 - ease((weg - .6) / .3)) * (1 + .18 * sin(weg * 60) * eng(1.2 - weg * 1.4)), flug = eng((weg - .14) / .62) ** 1.25; dy = -(flug > 0 ? max(ho, flug * (h / u + 1.6) * (1.25 - .25 * flug)) : ho); dreh = flug * 1.5; sicht = flug < 1;
-      zug(g, '#aab2c4', .05, .02, () => { g.moveTo(-.16, 0); for (let i = 1; i <= 8; i++) g.lineTo(i % 2 ? .16 : -.16, -ho * i / 8); }); if (ho > .02) form(g, GELB, l, () => g.roundRect(-.25, -ho - .05, .5, .07, .03));
-      pose = { ...pose, weit: 1, links: [-.38, -1.1], rechts: wink, mund: .7, baumel: t * 9 };
-    } else { // Möwe
-      const an = ease(weg / .32), hoch = eng((weg - .38) / .6); dx = -ease(hoch) * mx / u * .55; dy = -hoch * hoch * (h / u + 1.2); dreh = hoch ? .1 * sin(t * 4) : 0; sicht = hoch < 1;
-      pose = { ...pose, weit: weg < .45 ? 1 : 0, rechts: hoch ? wink : pose.rechts, links: hoch ? [-.34, -.5] : pose.links, mund: 0, baumel: hoch ? t * 5 : null };
-      pose.nach = () => { g.save(); g.translate(dx + (1 - an) * 2.6, dy - 1.16 - (1 - an) * 1.4); g.scale(1.05, 1.05); moewe(g, t); g.restore(); };
-    }
-  }
-  if (sicht) { g.save(); if (clip) { g.beginPath(); g.rect(-1, -3, 2, 3.02); g.clip(); } g.translate(dx, dy); g.translate(0, -.6); g.rotate(dreh); g.translate(0, .6); mensch(g, p, pose); g.restore(); }
-  pose.nach?.(); mikro(g, .43);
-  g.restore();
-  // Vorhang
-  const vb = min(w * .13, h * .34), falten = 3; for (const s of [0, 1]) for (let i = 0; i < falten; i++) { const x = s ? w - (i + 1) * vb / falten : i * vb / falten; g.fillStyle = i % 2 ? dunkel : b; g.beginPath(); g.roundRect(x - .5, -9, vb / falten + 1, boden + h * .035 + 9, [0, 0, vb / 8, vb / 8]); g.fill(); }
-  const bogen = max(3, floor(w / (h * .2))), bb = w / bogen; for (let i = 0; i < bogen; i++) { g.fillStyle = i % 2 ? dunkel : b; g.beginPath(); g.ellipse((i + .5) * bb, 0, bb / 2 + .5, h * .075, 0, 0, PI); g.fill(); }
-  publikum(g, w, h, u * .58, t, froh, st);
-  g.restore();
-}
-
-/* ---------- 5. IGNITE ---------- */
-/** Flamme als Teilpfad; alle Flammen einer Farbe werden zusammen gefüllt */
-function flamme(g, x, y, br, ho, ph, t) {
-  const s = sin(t * 3.1 + ph) * .22 + sin(t * 5.3 + ph * 2) * .1, H = ho * (1 + .13 * sin(t * 4.1 + ph * 3)); g.moveTo(x - br / 2, y);
-  g.bezierCurveTo(x - br * .75, y - H * .45, x + br * (s - .1), y - H * .5, x + br * s, y - H); g.bezierCurveTo(x + br * (s + .25), y - H * .6, x + br * .8, y - H * .4, x + br / 2, y); g.quadraticCurveTo(x, y + br * .4, x - br / 2, y);
-}
-function zwignite(g, w, h, t, [a, b], st) {
-  const T = 22, f = t % T, v = w / h, breit = v > 1.7, WB = breite('IGNITE', 5) / 33, key = w + '|' + h;
-  if (st.key !== key) { // Aufteilung und Zündschnur
-    st.key = key; let m, ux, uy, H, x, y;
-    if (breit) { m = h * .56 / 9; H = min(h * .4, (w * .9 - 9.6 * m) / WB); const ges = 9.6 * m + H * WB; ux = (w - ges) / 2 + 4.14 * m; uy = h * .5; x = (w - ges) / 2 + 9.6 * m; y = h * .5 - H * .42; }
-    else { H = min(w * .86 / WB, h * .3); m = min(h * (v < .7 ? .42 : .5) / 9, w * .72 / 8.3); ux = w / 2 + m * .5; uy = h * (v < .7 ? .4 : .37); x = (w - H * WB) / 2; y = uy + 5.6 * m; if (v < .7) y = uy + 6.6 * m; }
-    const tx = ux - 3.5 * m, ty = uy + 3.5 * m, um = breit ? h * .9 : min(h * .95, y + H * 1.28), P = [], n = 90, li = max(w * .035, tx - m * 1.6);
-    for (let i = 0; i <= n; i++) { const q = i / n; if (q < .78) { const r = q / .78; P.push([w * 1.02 + (li - w * 1.02) * r, um + sin(r * (4 + v * 3)) * h * .022 * (1 - r)]); } else { const r = (q - .78) / .22, r1 = 1 - r; P.push([r1 ** 3 * li + 3 * r1 * r1 * r * (li - m * 1.6) + 3 * r1 * r * r * (tx - m * 2.4) + r ** 3 * tx, r1 ** 3 * um + 3 * r1 * r1 * r * um + 3 * r1 * r * r * (ty + m * .4) + r ** 3 * ty]); } }
-    Object.assign(st, { m, ux, uy, H, x, y, P });
-  }
-  const { m, ux, uy, H, x, y, P } = st, bz = eng(f / 8), aus = ease((T - .3 - f) / 2.6), heiss = (von) => ease((f - von) / 1.6) * aus, hu = heiss(8), kalt = mix(a, WEISS, .42), ds = min(w, h);
-  const glut = (q) => (q < .5 ? mischen(kalt, b, q * 2) : mix(b, GELB, (q - .5) * 1.5));
-  g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip(); g.lineCap = g.lineJoin = 'round';
-  const alle = (hu + heiss(11)) / 2, schein = alle * (.62 + .05 * sin(t * 1.7)); let grund = a;
-  if (alle > .01) grund = mix(a, b, schein * .16);
-  fill(g, w, h, grund); // Schein in flachen Ringen, der langsam atmet
-  if (alle > .01) for (let i = 1; i < 5; i++) { g.fillStyle = mix(a, b, schein * (.16 + i * .2)); g.beginPath(); g.ellipse(w / 2, h * .56, w * (.72 - i * .125) * (.9 + .1 * alle), h * (.98 - i * .15) * (.9 + .1 * alle), 0, 0, TAU); g.fill(); }
-  // Zündschnur: verbrannter Teil bleibt als Asche liegen
-  const pos = bz * (P.length - 1), i0 = floor(pos), sp = i0 >= P.length - 1 ? P[P.length - 1] : [P[i0][0] + (P[i0 + 1][0] - P[i0][0]) * (pos - i0), P[i0][1] + (P[i0 + 1][1] - P[i0][1]) * (pos - i0)], dick = max(2, ds * .028);
-  const neu = ease((f - T + 1.6) / 1.4); // Zum Schluss rollt sich eine neue Schnur aus
-  g.strokeStyle = mix(a, INK, .5); g.lineWidth = dick * .6; g.beginPath(); P.forEach(([X, Y], i) => (i <= i0 ? (i ? g.lineTo(X, Y) : g.moveTo(X, Y)) : 0)); g.stroke();
-  const seil = (ab, bis) => { if (bis - ab < 1) return; g.beginPath(); for (let i = ab; i <= bis; i++) g.lineTo(...P[i]); g.setLineDash([]); g.strokeStyle = '#f3dfb4'; g.lineWidth = dick; g.stroke(); g.setLineDash([dick * .45, dick * 1.1]); g.lineCap = 'butt'; g.strokeStyle = '#c98d4a'; g.stroke(); g.setLineDash([]); g.lineCap = 'round'; };
-  if (bz < 1) { g.beginPath(); g.moveTo(...sp); seil(i0 + 1, P.length - 1); } else if (neu > 0) seil(P.length - 1 - floor(neu * (P.length - 1)), P.length - 1);
-  // Flammen hinter Uhr und Buchstaben
-  const FF = [b, '#ff8a2e', GELB];
-  const mz = H / 33; let bx = x; const teile = lettern('IGNITE').map((ch, i) => { const bw = (zeichen(ch, 5).w + 5) * mz, r = { x: bx, w: bw, q: heiss(9 + i * .55) }; bx += bw + LUFT * mz; return r; });
-  if (alle > 0) FF.forEach((c, j) => {
-    g.beginPath(); g.fillStyle = c;
-    for (let i = 0; i < 7; i++) { const e = abs(i - 3), q = eng(hu * 1.6 - e * .13); if (q <= 0) continue; const w0 = -PI / 2 + (i - 3) * .44; flamme(g, ux + cos(w0) * 3.9 * m, uy + sin(w0) * 3.9 * m + m * .3, 2.3 * m * (1 - j * .22), (3.2 - e * .42) * m * (1 - j * .27) * q * (breit ? .75 : .55), i * 1.7, t); }
-    teile.forEach(({ x: X, w: B, q }, i) => { if (q <= 0) return; const n = B > H * .3 ? 2 : 1; for (let e = 0; e < n; e++) flamme(g, X + B * (e + .5) / n, y + H * .12, B / n * (1.12 - j * .25) * ease(q * 3), H * (.62 + .16 * hash(i, e)) * (1 - j * .28) * q, i * 2.3 + e * 1.4, t); });
-    g.fill();
+/* ---------- 4. Programm: je Zeile „18:30 | Titel“. Mit Uhrzeiten ist der laufende Punkt markiert ---------- */
+const PROGRAMM = '12 MIN | REDEN\n12 MIN | FRAGEN\n12 MIN | PAUSE';
+const ortszeit = (t) => (((t - new Date().getTimezoneOffset() * 60) % 86400) + 86400) % 86400;
+function zwprogramm(g, w, h, t, [a, b], st, item) {
+  const L = zeilenVon(item, PROGRAMM).map((z) => { const [l, ...r] = z.split('|').map((x) => x.trim()); return r.length ? [l, r.join(' ')] : ['', l]; }), n = L.length, v = w / h, je = v < .7 ? 7 : v < 1.45 ? 4 : 5, seiten = max(1, ceil(n / je)), T = 10;
+  g.save(); fill(g, w, h, a); const farbe = auf(a), uhr = L.map(([l]) => { const z = /^(\d{1,2})[:.](\d\d)$/.exec(l); return z ? z[1] * 3600 + z[2] * 60 : -1; }), jetzt = ortszeit(t);
+  let dran = -1; if (n && uhr.every((x) => x >= 0)) uhr.forEach((x, i) => { if (x <= jetzt) dran = i; }); else if (n) dran = floor(t / 4) % n;
+  const mitUhr = uhr.every((x) => x >= 0), s = seiten === 1 ? 0 : mitUhr ? floor(t / T) % seiten : floor(max(0, dran) / je), teil = L.slice(s * je, s * je + je);
+  const m = min(w, h) * .07, zh = (h - 2 * m) / max(1, teil.length), H0 = min(zh * .5, h * .2), links = max(0, ...L.map(([l]) => breite(l))), rechts = max(1, ...L.map(([, r]) => breite(r))), B = w - 2 * m;
+  const luecke = links ? 22 : 0, H = min(H0, B * .94 / (links + luecke + rechts) * 32.3), z = H / 32.3, eng1 = H < H0 * .5 && links; // zu schmal: Zeit über den Titel
+  teil.forEach(([l, r], i) => {
+    const y = m + i * zh, an = s * je + i === dran, q = an ? (mitUhr ? 1 : ease((t % 4) / .5)) : 0;
+    if (q) { g.fillStyle = b; g.fillRect(0, y, w * q, zh); }
+    if (i) { g.fillStyle = mix(a, farbe, .28); g.fillRect(m, y - 1, B, max(1.5, h * .004)); }
+    const c = an && q > .5 ? auf(b) : farbe, x = m + B * .03;
+    if (eng1) { const Hl = zh * .2, z2 = satz(r, B * .94, zh * .54), hr = min(z2.H, zh * .42), k2 = hr / z2.H; zeile(g, l, x, y + zh * .1, Hl, an ? c : b); for (const q2 of z2.zeilen) zeile(g, q2.s, x, y + zh * .65 + q2.y * k2, hr, c); }
+    else { if (l) zeile(g, l, x, y + (zh - H) / 2, H, an ? c : b); zeile(g, r, x + (links + luecke) * z * (links ? 1 : 0), y + (zh - H) / 2, H, c); }
   });
-  // Uhr und Schriftzug glühen
-  g.save(); g.translate(ux, uy); g.scale(m, m); logo(g, glut(hu), { innen: mix(a, b, hu * .55), kurz: hu * TAU, lang: ease((f - 8) / 9) * TAU * 3, klick: max(0, 1 - abs(f - 8.2) / .25) }); g.restore();
-  zeile(g, 'IGNITE', x, y, H, kalt, { st: 5, je: (i) => { const q = teile[i].q; g.translate(0, -2.2 * sin(PI * eng((f - 9 - i * .55) / .9))); return q > 0 ? farbe(kalt, b, q) : kalt; } });
-  // Funke
-  if (f < 8.4) {
-    const kl = ease((8.4 - f) / .5) * ease(f / .4), r = ds * .05 * kl; g.translate(sp[0], sp[1]);
-    for (let i = 0; i < 12; i++) { const z = (t * 1.6 + hash(i, 3)) % 1, n = floor(t * 1.6 + hash(i, 3)), w0 = hash(i, n % 97) * TAU, d = r * (1 + z * 3.2); g.fillStyle = i % 2 ? GELB : '#ff8a2e'; g.beginPath(); g.arc(cos(w0) * d, sin(w0) * d + z * z * r * 1.5, r * .3 * (1 - z), 0, TAU); g.fill(); }
-    for (const [c, s] of [[b, 1.75], [GELB, 1.2], ['#fff6d8', .6]]) { g.fillStyle = c; g.beginPath(); for (let i = 0; i < 16; i++) { const w0 = i / 16 * TAU + t * .9, d = r * s * (i % 2 ? .62 : 1 + .14 * sin(t * 5 + i)); g.lineTo(cos(w0) * d, sin(w0) * d); } g.fill(); }
-  }
   g.restore();
 }
-/** kalt -> Hauptfarbe -> gelb -> fast weiß */
-const farbe = (kalt, b, q) => (q < .4 ? mischen(kalt, b, q / .4) : q < .7 ? mix(b, GELB, (q - .4) / .3) : mix(GELB, '#fff8e0', (q - .7) / .3 * .85));
-const mischen = (rgbText, hex, q) => mix('#' + rgbText.match(/\d+/g).map((v) => (+v).toString(16).padStart(2, '0')).join(''), hex, q);
 
-/* ---------- 6. Sprüche ---------- */
+/* ---------- 5. Uhrzeit ---------- */
+function zwuhr(g, w, h, t, [a, b]) {
+  const j = ortszeit(t), hh = String(floor(j / 3600)).padStart(2, '0'), mm = String(floor(j / 60) % 60).padStart(2, '0'), s = j % 60, c = auf(a), HU = 28 + ZS;
+  g.save(); fill(g, w, h, a); rahmen(g, w, h, (i) => mix(a, b, .22 + .78 * eng((s - i) * 2)));
+  if (w / h < .85) { const H = min(w * .66 / (zifferB(2, 0) / HU), h * .36), B = H * zifferB(2, 0) / HU; ziffern(g, hh, (w - B) / 2, h / 2 - H * 1.08, H, c); ziffern(g, mm, (w - B) / 2, h / 2 + H * .08, H, b); }
+  else { const H = min(w * .7 / (zifferB(4, 1) / HU), h * .62), B = H * zifferB(4, 1) / HU; ziffern(g, `${hh}:${mm}`, (w - B) / 2, (h - H) / 2, H, c); }
+  g.restore();
+}
+
+/* ---------- 6. Ablauf 12 - 12 - 12: der laufende Teil macht sich breit ---------- */
+function zwablauf(g, w, h, t, [a, b]) {
+  const AKT = 8, f = t / AKT % 3, k = floor(f), q = f - k, um = ease((q - .88) / .12), v = w / h, quer = v > 1.45, L = quer ? w : h, hoch = v < .7;
+  const an = [0, 1, 2].map((i) => (i === k ? 1 - um : i === (k + 1) % 3 ? um : 0)), sum = 3 + 1.5; let p = 0; g.save();
+  ['REDEN', 'FRAGEN', 'PAUSE'].forEach((wort, i) => {
+    const lang = L * (1 + 1.5 * an[i]) / sum, x = quer ? p : 0, y = quer ? 0 : p, B = quer ? lang : w, H = quer ? h : lang; p += lang;
+    const grund = [b, a, WEISS][i], c = i === 2 ? b : auf(grund), m = min(w, h) * (quer ? .08 : .06), fort = i === k ? eng(q / .88) : i < k ? 1 : 0, Hb = min(w, h) * .03;
+    g.save(); g.beginPath(); g.rect(x, y, B + 1, H + 1); g.clip(); g.translate(x, y); g.fillStyle = grund; g.fillRect(0, 0, B + 1, H + 1);
+    if (quer || hoch) {
+      const wh = passt(wort, B - 2 * m, H * .2), zh = min(passt('12', B - 2 * m, 1e4, 5.3), H - 3.4 * m - wh - Hb);
+      zeile(g, '12', m, m, zh, c, { st: 5.3 }); zeile(g, wort, m, H - m - Hb - m * .7 - wh, wh, c);
+    } else {
+      const zh = H - 2 * m - (Hb + m * .8) * an[i], xw = m + weite('12', zh, 5.3) + zh * .22, wh = passt(wort, w - m - xw, zh * .78);
+      zeile(g, '12', m, m, zh, c, { st: 5.3 }); zeile(g, wort, xw, m + zh - wh, wh, c);
+    }
+    if (!quer && !hoch) g.globalAlpha = an[i];
+    zwoelfer(g, m, H - m - Hb, (B - 2 * m) * 12 / 11.8, Hb, fort, c, i === 2 ? mix(WEISS, b, .25) : mix(grund, c, .28)); g.restore();
+  });
+  g.restore();
+}
+
+/* ---------- 7. Vortrag: Person im Zeitring, die Tonspur füllt sich ---------- */
+function zwbuehne(g, w, h, t, [a, b]) {
+  const T = 24, k = floor(t / T), f = t - k * T, breit = w / h > 1.45, R = breit ? h * .36 : min(w * .34, h * .29), x = w / 2, y = breit ? h / 2 : h * .39, lauf = eng((f - 1) / 21), da = ease(f / .9) * ease((T - f) / .9), hell = auf(a), matt = mix(a, hell, .24);
+  g.save(); fill(g, w, h, a); g.lineCap = 'round';
+  // Tonspur
+  const my = breit ? y : h * .84, A = breit ? h * .3 : h * .1, s = max(4, breit ? R * .13 : w / 34), n = floor(w * .94 / s), x0 = (w - (n - 1) * s) / 2; g.lineWidth = s * .52;
+  for (const seite of [0, 1]) {
+    g.strokeStyle = seite ? b : matt; g.beginPath();
+    for (let i = 0; i < n; i++) {
+      const X = x0 + i * s, q = i / (n - 1); if ((q <= lauf) !== !!seite || (breit && abs(X - x) < R * 1.28)) continue;
+      const nah = Math.exp(-(((q - lauf) * 9) ** 2)) * (f > 1 && f < 22 ? 1 : 0), e = (.12 + .88 * noise(i * .55, k * 7) * (.45 + .55 * noise(i * .13, k + 50))) * (1 + nah * .45 * sin(t * 5 + i * 1.3)), l = max(.5, A * e * (.3 + .7 * da)); g.moveTo(X, my - l); g.lineTo(X, my + l);
+    }
+    g.stroke();
+  }
+  // Ring und Figur
+  g.translate(x, y); g.lineWidth = R * .13; g.strokeStyle = matt; g.beginPath(); g.arc(0, 0, R, 0, TAU); g.stroke();
+  g.strokeStyle = b; if (lauf < 1) { g.beginPath(); g.arc(0, 0, R, -PI / 2 + lauf * TAU, PI * 1.5); g.stroke(); }
+  g.beginPath(); g.arc(0, 0, R * .8, 0, TAU); g.clip(); g.fillStyle = b; g.fillRect(-R, -R, 2 * R, 2 * R);
+  g.translate(0, (1 - da) * R * 1.7); const r = R * .3, ky = -R * .16 + sin(t * 1.3) * R * .012, art = k % 4; g.fillStyle = hell; g.beginPath();
+  g.arc(0, ky, r, 0, TAU); if (art === 1) { g.moveTo(r * .42, ky - r * 1.12); g.arc(0, ky - r * 1.12, r * .42, 0, TAU); } if (art === 2) g.roundRect(-r * 1.2, ky - r * 1.12, r * 2.4, r * 2.3, [r * 1.2, r * 1.2, r * .3, r * .3]); if (art === 3) for (let i = 0; i < 7; i++) { const z = PI + i * PI / 6, X = cos(z) * r * .85, Y = ky + sin(z) * r * .85; g.moveTo(X + r * .42, Y); g.arc(X, Y, r * .42, 0, TAU); }
+  g.fill(); g.beginPath(); g.ellipse(0, R * .92, R * .6, R * .68, 0, 0, TAU); g.lineWidth = R * .07; g.strokeStyle = b; g.stroke(); g.fill(); g.restore();
+}
+
+/* ---------- 8. Ignite: ein Licht zieht vorbei und zündet Buchstabe für Buchstabe ---------- */
+function schein(g, x, y, rx, ry, c, kraft) {
+  if (kraft <= .004) return; const [r, gr, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), v = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+  for (const [s, q] of [[0, 1], [.25, .72], [.5, .36], [.75, .1], [1, 0]]) v.addColorStop(s, `rgba(${r},${gr},${b},${q * kraft})`);
+  g.save(); g.translate(x, y); g.scale(rx, ry); g.fillStyle = v; g.beginPath(); g.arc(0, 0, 1, 0, TAU); g.fill(); g.restore();
+}
+function zwignite(g, w, h, t, [a, b]) {
+  const T = 18, f = t % T, v = w / h, S = 5, mitUhr = v < 1.5, H = passt('IGNITE', w * .84, h * (mitUhr ? .3 : .46), S), W = weite('IGNITE', H, S), x = (w - W) / 2, mu = mitUhr ? min(h * (v < .7 ? .34 : .4) / 9, w * .5 / 8.3) : 0, ges = H + (mitUhr ? 9 * mu + H * .4 : 0), y = (h + ges) / 2 - H - (mitUhr ? 0 : h * .02);
+  const aus = ease((T - f) / 2), ly = y + H * 1.3, lauf = eng((f - 1) / 6), X = x - w * .1 + lauf * (W + w * .2), hell = auf(a), matt = mix(a, hell, .2), z = H / (28 + S); let bx = x, alle = 0;
+  const T1 = lettern('IGNITE').map((ch) => { const bw = (zeichen(ch, S).w + S) * z, q = ease((X - bx - bw / 2) / (w * .1)) * aus; const r = { x: bx + bw / 2, q }; bx += bw + LUFT * z; alle += q / 6; return r; });
+  g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip(); fill(g, w, h, a); schein(g, w / 2, y + H * .5, w * .75, h * .8, b, alle * (.62 + .06 * sin(t * 1.4)));
+  const an = lauf > 0 && lauf < 1 ? ease(lauf * 12) * ease((1 - lauf) * 12) : 0; schein(g, X, y + H * .6, H * 1.5, H * 1.5, b, an * .85);
+  // Glut steigt auf
+  const n = round(eng(w * h / 9000, 8, 44)); for (let i = 0; i < n; i++) { const p = (t * (.06 + .06 * hash(i, 1)) + hash(i, 2)) % 1, gx = x + W * hash(i, 3) + sin(t * .8 + i) * H * .12, q = T1[min(5, floor(hash(i, 3) * 6))].q; g.globalAlpha = q * sin(PI * p) * .9; g.fillStyle = i % 3 ? mix(b, WEISS, .45) : WEISS; g.beginPath(); g.arc(gx, y + H * .6 - p * (y + H * .3), max(1, H * (.012 + .018 * hash(i, 4))), 0, TAU); g.fill(); } g.globalAlpha = 1;
+  if (mitUhr) { g.save(); g.translate(w / 2 + mu * .2, y - H * .4 - 4.13 * mu); g.scale(mu, mu); g.globalAlpha = 1; logo(g, mix(a, b, .35 + .65 * alle), { lang: lauf * TAU }); g.restore(); }
+  zeile(g, 'IGNITE', x, y, H, matt, { st: S, je: (i) => mix(a, hell, .2 + .8 * T1[i].q) });
+  if (!mitUhr) { const d = max(2, H * .035); g.fillStyle = matt; g.fillRect(x, ly, W, d); g.fillStyle = b; g.globalAlpha = aus; g.fillRect(x, ly, W * eng((X - x) / W), d); g.globalAlpha = 1; }
+  g.restore();
+}
+
+/* ---------- 9. Sprüche ---------- */
 const SPRUCH = "DON'T WASTE YOUR TIME!\nKEINE SEKUNDE LÄNGER!\n12 MINUTEN REDEN\n12 MINUTEN FRAGEN\n12 MINUTEN PAUSE\nDANACH NETZWERKEN";
 function zwspruch(g, w, h, t, [a, b], st, item) {
   const text = String(item?.text ?? SPRUCH), key = `${w}|${h}|${text}`, T = 6, W = 1.5;
@@ -430,11 +225,91 @@ function zwspruch(g, w, h, t, [a, b], st, item) {
   g.restore();
 }
 
+/* ---------- 10. Laufbänder ---------- */
+const BAND = "12MIN.ME\nDON'T WASTE YOUR TIME\nREDEN FRAGEN PAUSE";
+function zwband(g, w, h, t, [a, b], st, item) {
+  const L = zeilenVon(item, BAND), v = w / h, n = v > 3.2 ? 2 : v > 1.3 ? 3 : v > .7 ? 4 : 6, rh = h / n, key = [w, h, a, b, ...L].join('|'), dunkel = a === GRAU || b === GRAU ? mix(a, b, .5) : GRAU;
+  if (st.key !== key) { st.key = key; st.s = []; }
+  g.save();
+  for (let i = 0; i < n; i++) {
+    const [bg, fg] = [[a, b], [b, a], [dunkel, WEISS]][i % 3], y0 = round(i * rh), hh = round((i + 1) * rh) - y0, H = rh * .56, s = L.length ? L[i % L.length].slice(0, 60) : '';
+    if (!st.s[i]) { // eine Periode je Band: Spruch und Stoppuhr
+      const m = H / 9, W = (s ? weite(s, H) : 0) + H * 1.9, c = document.createElement('canvas'); c.width = ceil(W); c.height = max(1, hh); const z = c.getContext('2d'); fill(z, c.width, hh, bg);
+      if (s) zeile(z, s, H * .35, (hh - H) / 2, H, fg); z.translate(W - H * .775, hh / 2 + .37 * m); z.scale(m, m); logo(z, fg); st.s[i] = c;
+    }
+    const c = st.s[i], P = c.width, weg = t * rh * (.42 + .1 * hash(i, 5)); let x = -(((i % 2 ? -weg : weg) % P) + P) % P;
+    for (; x < w; x += P) g.drawImage(c, x, y0);
+  }
+  g.restore();
+}
+
+/* ---------- 11. Große Zwölf: die Ziffern schlagen Wellen ---------- */
+function zwecho(g, w, h, t, [a, b]) {
+  const S = 6, W = breite('12', S), m = min(w * .56 / W, h * .52 / (28 + S)), R = hypot(w, h) / 2 / m, ph = t / 5, n = 13, d = R / n ** 1.35, eins = zeichen('1', S), zwei = zeichen('2', S), dx = eins.w + S + LUFT, runde = floor(ph), q = ph - runde;
+  g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip(); fill(g, w, h, a); g.translate(w / 2, h / 2); g.scale(m, m); g.translate(-W / 2 + S / 2, -14); g.lineJoin = g.lineCap = 'round';
+  const zug = (c, l) => { g.strokeStyle = c; g.lineWidth = l; g.stroke(eins.p); g.translate(dx, 0); g.stroke(zwei.p); g.translate(-dx, 0); };
+  for (let i = n; i >= 0; i--) { const r = i + q, hell = max(0, 1 - r / n) ** 1.4 * .55; if ((i - runde) % 2 === 0) zug(mix(a, b, hell), S + 2 * d * (r + .5) ** 1.35 + 1.5); else zug(a, S + 2 * d * (r + .5) ** 1.35 + 1.5); }
+  letter(g, '1', S, b); g.translate(dx, 0); letter(g, '2', S, b); g.restore();
+}
+
+/* ---------- 12. Punktraster: zwölf Reihen, der Zeiger schreibt die nächste Zahl ---------- */
+function zwraster(g, w, h, t, [a, b], st) {
+  const v = w / h, reihen = min(w, h) < 90 ? 16 : v < .7 ? round(20 / v) : 24, c = h / reihen, sp = max(1, min(96, floor(w / c + .01))), x0 = (w - sp * c) / 2, key = [w, h].join('|');
+  const worte = v > 2.2 ? ['12MIN.ME', 'REDEN', 'FRAGEN', 'PAUSE'] : Array.from({ length: 12 }, (_, i) => String(i + 1)), T = v > 2.2 ? 7 : 3, U = v > 2.2 ? 1.8 : 1.1;
+  if (st.key !== key) { st.key = key; st.b = new Map(); st.w = []; for (let y = 0; y < reihen; y++) for (let x = 0; x < sp; x++) st.w.push(((atan2(x + .5 - sp / 2, -(y + .5 - reihen / 2)) / TAU) + 1) % 1); }
+  const bild = (s) => {
+    if (st.b.has(s)) return st.b.get(s);
+    const F = 6, k = document.createElement('canvas'); k.width = sp * F; k.height = reihen * F; const z = k.getContext('2d', { willReadFrequently: true }), H = passt(s, k.width * .86, k.height * .84, 6.5); zeile(z, s, k.width / 2, (k.height - H) / 2, H, '#fff', { mitte: true, st: 6.5 });
+    const d = z.getImageData(0, 0, k.width, k.height).data, r = new Float32Array(sp * reihen); for (let y = 0; y < k.height; y++) for (let x = 0; x < k.width; x++) r[floor(y / F) * sp + floor(x / F)] += d[(y * k.width + x) * 4 + 3] / 255 / F / F; st.b.set(s, r); return r;
+  };
+  const k = floor(t / T), f = t - k * T, A = bild(worte[k % worte.length]), Z = bild(worte[(k + 1) % worte.length]), q = (f - T + U) / U * 1.25;
+  g.save(); fill(g, w, h, a); g.fillStyle = b; g.beginPath();
+  for (let i = 0; i < st.w.length; i++) { const e = ease((q - st.w[i]) / .25), an = A[i] + (Z[i] - A[i]) * e, puls = 1 + .5 * sin(PI * e) * (1 - an), x = x0 + (i % sp + .5) * c, y = (floor(i / sp) + .5) * c, r = c * (.09 * puls + .38 * ease((an - .12) / .55)); g.moveTo(x + r, y); g.arc(x, y, r, 0, TAU); }
+  g.fill(); g.restore();
+}
+
+/* ---------- 13. Zwölf Umläufe: jeder Ring hat sein Tempo, alle 144 Sekunden stehen sie in einer Linie ---------- */
+function zwkreise(g, w, h, t, [a, b]) {
+  const R = max(w, h) * .5, r0 = min(w, h) * .17, d = (R * .98 - r0) / 12, hell = auf(a), H = r0 * 1.02;
+  g.save(); fill(g, w, h, a); g.translate(w / 2, h / 2); g.lineCap = 'round'; g.lineWidth = d * .56;
+  for (let i = 0; i < 12; i++) { const r = r0 + (i + .75) * d, w0 = -PI / 2 + t * (12 - i) / 144 * TAU * (i % 2 ? -1 : 1), l = TAU * (.3 + .035 * i), c = [b, hell, mix(a, b, .5)][i % 3]; g.strokeStyle = mix(a, hell, .09); g.beginPath(); g.arc(0, 0, r, 0, TAU); g.stroke(); g.strokeStyle = c; g.beginPath(); if (i % 2) g.arc(0, 0, r, w0, w0 + l); else g.arc(0, 0, r, w0 - l, w0); g.stroke(); }
+  zeile(g, '12', 0, -H / 2, H, hell, { mitte: true, st: 5.3 }); g.restore();
+}
+
+/* ---------- 14. Netzwerk: aus Gesprächen wird die Stoppuhr ---------- */
+/** n Punkte gleichmäßig auf dem Umriss der Stoppuhr */
+function umrissPunkte(n) {
+  const P = []; umriss({ arc(x, y, r, s, e, ccw) { let d = e - s; if (ccw) { while (d > 0) d -= TAU; } else while (d < 0) d += TAU; const k = ceil(abs(d) * r * 12); for (let i = 0; i < k; i++) P.push([x + cos(s + d * i / k) * r, y + sin(s + d * i / k) * r]); }, closePath() {} });
+  return Array.from({ length: n }, (_, i) => P[floor(i * P.length / n)]);
+}
+function zwnetz(g, w, h, t, [a, b], st) {
+  const T = 28, f = t % T, form = ease((f - 14) / 3.2) * ease((T - f) / 3), fest = ease((f - 17) / 1.2) * ease((T - 2.6 - f) / 1), v = w / h, n = round(eng(26 + w * h / 9000, 30, 60)), key = w + '|' + h, m = min(w / 11, h / 11.4), hell = auf(a);
+  if (st.key !== key) { // Heimatplätze im Raster, Ziel ist der nächste freie Punkt nach Winkel
+    st.key = key; const sp = max(1, round(Math.sqrt(n * v))), z = ceil(n / sp), H = Array.from({ length: n }, (_, i) => [(i % sp + .5 + (hash(i, 1) - .5) * .8) / sp * w, (floor(i / sp) + .5 + (hash(i, 2) - .5) * .8) / z * h]);
+    const w0 = ([x, y]) => atan2(y, x), Z = umrissPunkte(n).sort((p, q) => w0(p) - w0(q)); H.sort((p, q) => w0([p[0] - w / 2, p[1] - h / 2]) - w0([q[0] - w / 2, q[1] - h / 2])); st.P = H.map((p, i) => [...p, w / 2 + Z[i][0] * m, h / 2 + .37 * m + Z[i][1] * m]);
+  }
+  const D = Math.sqrt(w * h / n), amp = D * .32, P = st.P.map(([x, y, X, Y], i) => { const px = x + sin(t * (.25 + .2 * hash(i, 6)) + i) * amp, py = y + cos(t * (.22 + .2 * hash(i, 7)) + i * 2) * amp; return [px + (X - px) * form, py + (Y - py) * form]; }), nah = D * 1.55, dick = max(1.4, min(w, h) * .012);
+  g.save(); fill(g, w, h, a); g.lineCap = 'round'; g.lineWidth = dick; const F = [[], [], []];
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const e = hypot(P[i][0] - P[j][0], P[i][1] - P[j][1]) / nah; if (e < 1) F[min(2, floor((1 - e) * 4))].push(i, j); }
+  F.forEach((l, s) => { g.strokeStyle = mix(a, b, [.22, .5, .85][s]); g.beginPath(); for (let i = 0; i < l.length; i += 2) { g.moveTo(...P[l[i]]); g.lineTo(...P[l[i + 1]]); } g.stroke(); });
+  const r = max(2, min(w, h) * .02) * (1 - fest); if (r > .1) for (const s of [0, 1]) { g.fillStyle = s ? b : hell; g.beginPath(); P.forEach(([x, y], i) => { if ((i % 4 === 0) !== !!s) return; const q = r * (s ? 1.7 : 1); g.moveTo(x + q, y); g.arc(x, y, q, 0, TAU); }); g.fill(); }
+  if (fest > 0) { g.globalAlpha = fest; g.translate(w / 2, h / 2 + .37 * m); g.scale(m, m); logo(g, b, { lang: (f - 17) / 12 * TAU, innen: a }); }
+  g.restore();
+}
+
 export default {
   zwlogo: { name: '12MIN.ME Logo', colors: [WEISS, KORALLE], draw: zwlogo },
   zwtimer: { name: '12-Minuten-Timer', colors: [GRAU, KORALLE], timer: true, draw: zwtimer },
+  zwredner: { name: 'Rednerkarte', colors: [GRAU, KORALLE], text: REDNER, label: 'Je Zeile: Thema | Name', draw: zwredner },
+  zwprogramm: { name: 'Programm', colors: [GRAU, KORALLE], text: PROGRAMM, label: 'Je Zeile: 18:30 | Titel', draw: zwprogramm },
+  zwuhr: { name: 'Uhrzeit', colors: [GRAU, KORALLE], draw: zwuhr },
   zwablauf: { name: 'Ablauf 12-12-12', colors: [GRAU, KORALLE], draw: zwablauf },
-  zwbuehne: { name: 'Runter von der Bühne', colors: ['#ffd9d2', KORALLE], draw: zwbuehne },
-  zwignite: { name: 'Ignite', colors: [GRAU, KORALLE], draw: zwignite },
+  zwbuehne: { name: 'Vortrag läuft', colors: [GRAU, KORALLE], draw: zwbuehne },
   zwspruch: { name: '12MIN.ME Sprüche', colors: [KORALLE, WEISS], text: SPRUCH, draw: zwspruch },
+  zwband: { name: 'Laufbänder', colors: [KORALLE, WEISS], text: BAND, draw: zwband },
+  zwecho: { name: 'Große Zwölf', colors: [KORALLE, WEISS], draw: zwecho },
+  zwraster: { name: 'Punktraster', colors: [KORALLE, WEISS], draw: zwraster },
+  zwkreise: { name: 'Zwölf Umläufe', colors: [GRAU, KORALLE], draw: zwkreise },
+  zwnetz: { name: 'Netzwerk', colors: [GRAU, KORALLE], draw: zwnetz },
+  zwignite: { name: 'Ignite', colors: ['#1f1a1a', KORALLE], draw: zwignite },
 };
