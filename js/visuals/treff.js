@@ -8,6 +8,7 @@ const poly = (g, pts) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.line
 function layer(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; }
 
 /* ---------- Schriftzug ---------- */
+// Das „e“ ist gegenüber dem Original weiter geöffnet: Aus der Ferne las man „flans“.
 // Originalpfade aus ctfl-logo.svg (viewBox -176 170 488.1 255.3): Pfad, Mitte x/y
 const ROWS = [[
   ['M-31.6,218.3l25.4-23.2h34.1v20.6H-8.9v20.5h36.8v20.7h-59.5V218.3z', -2, 226],
@@ -18,7 +19,7 @@ const ROWS = [[
 ], [
   ['M-86.8,273.4l9-8.2h13.5v20.6h-22.5v38.7h-22.7V260l25.5-23.2h19.7v20.6h-22.5V273.4z', -87, 281],
   ['M-37.1,242.2v82.3h-22.7v-82.3H-37.1z', -48, 283],
-  ['M36,303.9v20.6h-52.3L-32,310.2v-24.4l25.4-23.1h42.5v26.7l-15.4,14.5H36z M13.2,283.4H-9.2v20.5h22.5V283.4z', 2, 294],
+  ['M36,262.7H-6.6L-32,285.8v24.4l15.7,14.3H36v-14.2H-10.5V296.6h33L36,284.3z M-10.5,275.7H15v8.6H-10.5z', 2, 294],
   ['M42.2,262.8H65v14.4l15.8-14.4h29.4v61.8H87.4v-41.1H64.9v41.1H42.2L42.2,262.8L42.2,262.8z', 76, 294],
   ['M139.4,293.7H167v28.1L141.5,345h-17v-20.5h19.8v-10.3h-27.7v-28.4l25.4-23.1h25v20.6h-27.7L139.4,293.7L139.4,293.7z', 142, 304],
 ], [
