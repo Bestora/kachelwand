@@ -6,6 +6,8 @@ import treff from './visuals/treff.js';
 import labor from './visuals/labor.js';
 import norden from './visuals/norden.js';
 import muster from './visuals/muster.js';
+import zwoelf from './visuals/zwoelf.js';
+import slop from './visuals/slop.js';
 import congress from './visuals/congress.js';
 import runner from './visuals/runner.js';
 import schwarm from './visuals/spiel_schwarm.js';
@@ -23,7 +25,7 @@ const BASIC = {
   solid: { name: 'Farbe', colors: ['#000000', '#000000'], single: true, draw(g, w, h, t, [a]) { fill(g, w, h, a); } },
 };
 
-export const GROUPS = [['Spiele', { ...runner, ...schwarm, ...strudel, ...stapel, ...rennen, ...presse, ...anker, ...labyrinth, ...flatter }], ['40C3', congress], ['Flensburg', { ...treff, ...kueste, ...norden, ...labor }], ['Pfeile', pfeile], ['Muster', BASIC]];
+export const GROUPS = [['Spiele', { ...runner, ...schwarm, ...strudel, ...stapel, ...rennen, ...presse, ...anker, ...labyrinth, ...flatter }], ['AI Slop', slop], ['40C3', congress], ['12min.me', zwoelf], ['Flensburg', { ...treff, ...kueste, ...norden, ...labor }], ['Pfeile', pfeile], ['Muster', BASIC]];
 export const VISUALS = Object.assign({}, ...GROUPS.map(([, v]) => v));
 
 export const TEXT = { name: 'Laufschrift', colors: ['#000000', '#ffb75e'], draw(g, w, h, t, [a, b], st, item) {
@@ -47,3 +49,6 @@ export function paint(v, g, w, h, t, colors, st, item) {
 // Vor der Überarbeitung platzierte Muster: unveränderte alte Standardfarben durch die neuen ersetzen
 const OLD = { rings: '#5d5470#fff0d2', camo: '#6f82ff#ffffff', waves: '#000000#ffb75e', plasma: '#2b1a8a#ff7a59', stars: '#000000#dfe5ff', rain: '#000000#5dffa0', life: '#17122b#ff9ad5', stripes: '#ffb75e#3a2a6b', sun: '#1c1a6e#ff8a5c' };
 export const colorsOf = (item) => (item.type === 'visual' && OLD[item.src] === item.colors.join('') ? VISUALS[item.src].colors : item.colors);
+
+/** Countdown gilt 14 Minuten (12 plus Applaus), sonst liefe er am nächsten Tag zur selben Zeit wieder los. */
+export const timerRuns = (item) => !!item.startedAt && Date.now() - item.startedAt < 14 * 60000;

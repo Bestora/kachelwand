@@ -1,5 +1,5 @@
 import { store, current, change, undo, emit, makeItem, makeSurface, saveFile, uid } from './store.js';
-import { VISUALS, GROUPS, TEXT, visualFor, paint, colorsOf } from './visuals.js';
+import { VISUALS, GROUPS, TEXT, visualFor, paint, colorsOf, timerRuns } from './visuals.js';
 import { resolveUrl } from './content.js';
 import { SCENES, applyScene, visualItem } from './scenes.js';
 import { ui, layoutAll } from './stage.js';
@@ -51,7 +51,7 @@ function itemRow(i, idx, s) {
         ${v.led ? `<p>Symbole im Text: :anker: :fisch: :rakete: :herz:</p>
         <h3>Schrift</h3>${seg('i.style', i.style || 'normal', [['normal', 'Normal'], ['fett', 'Fett'], ['gross', 'Groß']])}` : ''}
         ${slider('Tempo', 'i.speed', i.speed ?? 1, .2, 3, .1, FORMAT.speed(i.speed ?? 1))}` : ''}
-      ${v?.timer ? `<div class="btns"><button type="button" class="go" data-act="timerStart">${i.start === undefined ? '12 Minuten starten' : 'Neu starten'}</button>${i.start === undefined ? '' : '<button type="button" data-act="timerStop">Zurücksetzen</button>'}</div>` : ''}
+      ${v?.timer ? `<div class="btns"><button type="button" class="go" data-act="timerStart">${!timerRuns(i) ? '12 Minuten starten' : 'Neu starten'}</button>${!timerRuns(i) ? '' : '<button type="button" data-act="timerStop">Zurücksetzen</button>'}</div>` : ''}
       ${v?.arrow ? `<h3>Richtung</h3>${dirPad('i.dir', i.dir)}` : ''}
       ${i.type === 'youtube' ? seg('i.tall', !!i.tall, [[false, 'Querformat'], [true, 'Hochformat (Short)']]) : ''}
       ${slider('Zoom', 'i.zoom', i.zoom, .2, 5, .01, FORMAT.zoom(i.zoom))}
@@ -236,8 +236,8 @@ Object.assign(acts, {
     for (const k in s.cells || {}) if (s.cells[k] === openItem) delete s.cells[k];
     tidy(s);
   }),
-  timerStart: () => change(() => { item().start = (Date.now() % 86400000) / 1000; }),
-  timerStop: () => change(() => { delete item().start; }),
+  timerStart: () => change(() => { const i = item(); i.startedAt = Date.now(); i.start = (i.startedAt % 86400000) / 1000; }),
+  timerStop: () => change(() => { delete item().start; delete item().startedAt; }),
   cellsNone: () => { ui.cells.clear(); layoutAll(); render(); },
   cellsOff: () => { change(() => setCells(current(), 'off')); acts.cellsNone(); },
   cellsReset: () => { change(() => setCells(current(), null)); acts.cellsNone(); },
