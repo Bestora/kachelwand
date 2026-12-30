@@ -48,9 +48,10 @@ function itemRow(i, idx, s) {
       ${v ? `<div class="row"><span>Farben</span><span class="colors"><input type="color" data-color="0" value="${colorsOf(i)[0]}" aria-label="Farbe 1">${v.single ? '' : `<input type="color" data-color="1" value="${colorsOf(i)[1]}" aria-label="Farbe 2">`}</span></div>`
         : seg('i.fit', i.fit, [['cover', 'Füllen'], ['contain', 'Ganz zeigen'], ['fill', 'Strecken']])}
       ${v?.text ? `<label class="field"><span>Sprüche, einer je Zeile</span><textarea data-led rows="4" autocapitalize="characters" spellcheck="false">${esc(i.text ?? v.text)}</textarea></label>
-        <p>Symbole im Text: :anker: :fisch: :rakete: :herz:</p>
-        <h3>Schrift</h3>${seg('i.style', i.style || 'normal', [['normal', 'Normal'], ['fett', 'Fett'], ['gross', 'Groß']])}
+        ${v.led ? `<p>Symbole im Text: :anker: :fisch: :rakete: :herz:</p>
+        <h3>Schrift</h3>${seg('i.style', i.style || 'normal', [['normal', 'Normal'], ['fett', 'Fett'], ['gross', 'Groß']])}` : ''}
         ${slider('Tempo', 'i.speed', i.speed ?? 1, .2, 3, .1, FORMAT.speed(i.speed ?? 1))}` : ''}
+      ${v?.timer ? `<div class="btns"><button type="button" class="go" data-act="timerStart">${i.start === undefined ? '12 Minuten starten' : 'Neu starten'}</button>${i.start === undefined ? '' : '<button type="button" data-act="timerStop">Zurücksetzen</button>'}</div>` : ''}
       ${v?.arrow ? `<h3>Richtung</h3>${dirPad('i.dir', i.dir)}` : ''}
       ${i.type === 'youtube' ? seg('i.tall', !!i.tall, [[false, 'Querformat'], [true, 'Hochformat (Short)']]) : ''}
       ${slider('Zoom', 'i.zoom', i.zoom, .2, 5, .01, FORMAT.zoom(i.zoom))}
@@ -113,7 +114,9 @@ const chips = () => `<div class="chips">${store.state.surfaces.map((x) =>
 const view = {
   look: (s) => {
     const list = GROUPS.find(([title]) => title === group)?.[1];
-    return `<section><div class="groups">${seg('group', group, [['Szenen', 'Szenen'], ...GROUPS.map(([title]) => [title, title])])}</div>
+    const pick = `<select data-group aria-label="Kategorie">${['Szenen', ...GROUPS.map(([title]) => title)].map((title) =>
+      `<option ${title === group ? 'selected' : ''}>${title}</option>`).join('')}</select>`;
+    return `<section>${pick}
     ${list ? `${cellMap(s)}${ui.cells.size ? '' : seg('add', add, [[false, 'Ersetzen'], [true, 'Dazunehmen']])}
       ${group === 'Pfeile' ? `<h3>Richtung</h3>${dirPad('dir', arrowDir)}` : ''}
       <div class="visuals">${Object.entries(list).map(([k, v]) => thumbButton('data-visual', k, v.name)).join('')}</div>`
@@ -139,7 +142,7 @@ export function render() {
   const s = current();
   const same = shown === tab + s?.id;
   const top = same ? panel.querySelector('.scroll')?.scrollTop || 0 : 0;
-  const chipsAt = panel.querySelector('.chips')?.scrollLeft || 0, groupsAt = panel.querySelector('.groups')?.scrollLeft || 0;
+  const chipsAt = panel.querySelector('.chips')?.scrollLeft || 0;
   shown = tab + s?.id;
   document.body.classList.toggle('left', store.state.side === 'left');
   document.body.classList.toggle('grid', ui.grid);
@@ -149,7 +152,6 @@ export function render() {
   <nav class="tabs">${TABS.map(([k, n]) => `<button type="button" data-tab="${k}" aria-pressed="${k === tab}">${n}</button>`).join('')}</nav>`;
   panel.querySelector('.scroll').scrollTop = top;
   const row = panel.querySelector('.chips'); if (row) row.scrollLeft = chipsAt;
-  const groups = panel.querySelector('.groups'); if (groups) groups.scrollLeft = groupsAt;
   panel.querySelectorAll('[data-visual], [data-scene]').forEach((b) => {
     const g = b.querySelector('canvas').getContext('2d'), sc = SCENES[b.dataset.scene];
     if (!sc) return g.drawImage(thumb(b.dataset.visual), 0, 0);
@@ -234,6 +236,8 @@ Object.assign(acts, {
     for (const k in s.cells || {}) if (s.cells[k] === openItem) delete s.cells[k];
     tidy(s);
   }),
+  timerStart: () => change(() => { item().start = (Date.now() % 86400000) / 1000; }),
+  timerStop: () => change(() => { delete item().start; }),
   cellsNone: () => { ui.cells.clear(); layoutAll(); render(); },
   cellsOff: () => { change(() => setCells(current(), 'off')); acts.cellsNone(); },
   cellsReset: () => { change(() => setCells(current(), null)); acts.cellsNone(); },
@@ -258,7 +262,6 @@ export function initPanel() {
       const s = current(), k = s.items.findIndex((i) => i.id === d.item);
       if (openItem && k >= 0) change(() => { s.at = k; }, { tag: 'at' }); else render();
     } else if (d.set === 'add') { add = d.v === 'true'; render(); }
-    else if (d.set === 'group') { group = d.v; panel.querySelector('.scroll').scrollTop = 0; render(); }
     else if (d.set === 'dir') { arrowDir = +d.v; render(); }
     else if (d.set) {
       const [o, k] = target(d.set);
@@ -272,7 +275,8 @@ export function initPanel() {
       });
     } else if (d.visual) {
       const s = current(), it = visualItem(d.visual, arrowDir);
-      if (VISUALS[d.visual].text) toast('Sprüche, Schrift und Farben änderst du unter „Inhalt“.');
+      if (VISUALS[d.visual].text) toast('Text und Farben änderst du unter „Inhalt“.');
+      if (VISUALS[d.visual].timer) toast('Den Countdown startest du unter „Inhalt“.');
       if (add || ui.cells.size) { addItem(it); openItem = null; }
       else change(() => { s.items = [it]; s.at = 0; s.cells = {}; s.pool = []; });
     }
@@ -310,7 +314,7 @@ export function initPanel() {
     else if ('led' in d) change(() => { item().text = t.value; }, { tag: 'led', what: 'geometry' });
     else if ('name' in d) change(() => { current().name = t.value; }, { tag: 'name', what: 'geometry' });
   });
-  panel.addEventListener('change', (e) => { if ('wall' in e.target.dataset) { if (e.target.value) ui.remote.choose(e.target.value); } else if ('name' in e.target.dataset || 'text' in e.target.dataset) render(); });
+  panel.addEventListener('change', (e) => { if ('group' in e.target.dataset) { group = e.target.value; panel.querySelector('.scroll').scrollTop = 0; e.target.blur(); render(); } else if ('wall' in e.target.dataset) { if (e.target.value) ui.remote.choose(e.target.value); } else if ('name' in e.target.dataset || 'text' in e.target.dataset) render(); });
   panel.addEventListener('submit', async (e) => {
     e.preventDefault();
     const input = e.target.elements.url, btn = e.target.querySelector('button'), id = store.selected;

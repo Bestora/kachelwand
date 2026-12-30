@@ -354,6 +354,6 @@ function crab(g, x, y, s, t) {
 
 export default {
   nordlicht: { name: 'Nordlicht', colors: ['#0b1450', '#22ff7a'], draw: nordlicht },
-  moin: { name: 'Moin-Laufschrift', colors: ['#12040a', '#ff3b22'], text: SAYINGS, draw: moin },
+  moin: { name: 'Moin-Laufschrift', colors: ['#12040a', '#ff3b22'], text: SAYINGS, led: true, draw: moin },
   flagge: { name: 'Strandflagge', colors: ['#8fd6ff', '#2f58b8'], draw: flagge },
 };
