@@ -48,7 +48,7 @@ export function paint(v, g, w, h, t, colors, st, item) {
 }
 
 // Vor der Überarbeitung platzierte Muster: unveränderte alte Standardfarben durch die neuen ersetzen
-const OLD = { rings: '#5d5470#fff0d2', camo: '#6f82ff#ffffff', waves: '#000000#ffb75e', plasma: '#2b1a8a#ff7a59', stars: '#000000#dfe5ff', rain: '#000000#5dffa0', life: '#17122b#ff9ad5', stripes: '#ffb75e#3a2a6b', sun: '#1c1a6e#ff8a5c' };
+const OLD = { clname: '#1a2fb0#ffffff', clkurz: '#0d1238#ffe03a', clfeuer: '#101a63#ffe03a', clopen: '#eeeeee#fb7185', clband: '#1a2fb0#ffffff', clbeach: '#ffcf4d#1f6fd0', rings: '#5d5470#fff0d2', camo: '#6f82ff#ffffff', waves: '#000000#ffb75e', plasma: '#2b1a8a#ff7a59', stars: '#000000#dfe5ff', rain: '#000000#5dffa0', life: '#17122b#ff9ad5', stripes: '#ffb75e#3a2a6b', sun: '#1c1a6e#ff8a5c' };
 export const colorsOf = (item) => (item.type === 'visual' && OLD[item.src] === item.colors.join('') ? VISUALS[item.src].colors : item.colors);
 
 /** Countdown gilt 14 Minuten (12 plus Applaus), sonst liefe er am nächsten Tag zur selben Zeit wieder los. */
