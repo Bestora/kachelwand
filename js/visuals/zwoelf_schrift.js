@@ -8,7 +8,7 @@ export const ease = (v) => { v = eng(v); return v * v * (3 - 2 * v); };
 /* ---------- Schrift: Mittellinien, Versalhöhe 28. V/H = Viertelbogen, der senkrecht/waagerecht beginnt, m = stumpfer Ansatz an einem anderen Strich ---------- */
 const O = 'M0,14 L0,5.5 V5.5,0 H11,5.5 L11,22.5 V5.5,28 H0,22.5 L0,14', N = 'M0,28 L0,5.5 V5.5,0 H11,5.5 L11,28', U = 'M0,0 L0,22.5 V5.5,28 H11,22.5 L11,0';
 const A = N + ' m0,16.5 L9.5,16.5', PUNKTE = ' M1.9,-7.4 L1.9,-7.3 M9.1,-7.4 L9.1,-7.3';
-const ZEICHEN = {
+export const ZEICHEN = {
   A, N, O, U, 'Ä': A + PUNKTE, 'Ö': O + PUNKTE, 'Ü': U + PUNKTE,
   B: 'M0,0 L5.5,0 H10.4,6.8 V5.5,13.7 H11,20.9 V5.5,28 L0,28 L0,0 m0,13.7 L5.5,13.7', C: 'M11,7.5 L11,5.5 V5.5,0 H0,5.5 L0,22.5 V5.5,28 H11,22.5 L11,20.5',
   D: 'M0,0 L5.5,0 H11,5.5 L11,22.5 V5.5,28 L0,28 L0,0', E: 'M11,0 L0,0 L0,28 L11,28 m0,14 L11,14', F: 'M11,0 L0,0 L0,28 m0,14 L9,14',

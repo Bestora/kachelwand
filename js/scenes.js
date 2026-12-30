@@ -3,7 +3,8 @@ import { VISUALS } from './visuals.js';
 import { makeItem } from './store.js';
 
 export const SCENES = {
-  club: { name: 'Chaos Computer Club Flensburg', flat: ['clname'], tiles: ['clkurz', 'clpunkte', 'clfeuer', 'clopen', 'clbeach'], spread: 'columns', every: 25 },
+  club: { name: 'Chaos Computer Club Flensburg', flat: ['clname'], tiles: ['clbeach', 'clpunkte', 'clfeuer', 'clkurz', 'clqualle', 'clopen'], spread: 'columns', every: 25 },
+  clubspass: { name: 'CCC Flensburg: Werkstatt', flat: ['clwellen'], tiles: ['clloeten', 'cldruck', 'clrolle', 'cleinhorn', 'cltage'], spread: 'columns', every: 30 },
   congress: { name: '40C3', flat: ['c3kurs'], tiles: ['c3logo', 'c3buerger', 'c3rohrpost', 'c3zeitreise'], spread: 'columns', every: 25 },
   slop: { name: 'Certified AI Slop', flat: ['slopNeon'], tiles: ['slopSiegel', 'slopHand', 'slopFenster', 'slopEtikett', 'slopCaptcha'], spread: 'columns', every: 30 },
   zwoelf: { name: '12min.me', flat: ['zwlogo'], tiles: ['zwecho', 'zwablauf', 'zwspruch', 'zwbuehne', 'zwraster'], spread: 'columns', every: 24 },

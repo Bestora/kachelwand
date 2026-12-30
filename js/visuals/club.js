@@ -1,33 +1,36 @@
 // Chaos Computer Club Flensburg, mit Augenzwinkern: runde Buchstaben, die Unfug machen, eine diebische Möwe,
-// ein Leuchtturm mit Augen und Punkte in Flensburg. Petrol, Bernstein, Sahne.
-import { TAU, fill, mix, hash } from './kit.js';
+// die Rakede (Leuchtturm Kalkgrund, Originalgrafik des Clubs) und Punkte in Flensburg.
+// Farben aus den Clubgrafiken: Himmel, Meer, Rot, Sand und Gelb von Hacks on the Beach, Nacht aus dem Logo, Rosa von der Qualle.
+import { TAU, fill, mix, hash, asset } from './kit.js';
+import { kalkgrund } from './kalkgrund.js';
 import { eng, ease, zeichen, lettern, letter } from './zwoelf_schrift.js';
 
 const { sin, cos, abs, min, max, floor, ceil, round, hypot, atan2, PI } = Math;
-const PETROL = '#12404a', BERNSTEIN = '#ffb02e', SAHNE = '#fff6e3', DUNKEL = '#0b2a31';
-const auf = (c) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return r * .3 + g * .59 + b * .11 > 150 ? DUNKEL : SAHNE; };
+const HIMMEL = '#b6e1f9', MEER = '#3b579a', ROT = '#e73747', SAND = '#fdf2d7', GELB = '#ffd740', NACHT = '#26345f', ROSA = '#f79fc8', SAHNE = '#ffffff', DUNKEL = '#222222';
+export { HIMMEL, MEER, ROT, SAND, GELB, NACHT, ROSA, SAHNE, DUNKEL, HOCH, NAME };
+export const auf = (c) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return r * .3 + g * .59 + b * .11 > 150 ? DUNKEL : SAHNE; };
 /** Federnd ankommen */
-const feder = (v) => { v = eng(v); return 1 + 2.4 * (v - 1) ** 3 + 1.4 * (v - 1) ** 2; };
-const hops = (v) => (v > 0 && v < 1 ? sin(v * PI) : 0);
-const zeilenVon = (item, vorgabe) => String(item?.text ?? vorgabe).split('\n').map((s) => s.trim().slice(0, 60)).filter(Boolean).slice(0, 12);
-const merke = (st, key, f) => { if (st.key !== key) { st.key = key; st.s = f(); } return st.s; };
+export const feder = (v) => { v = eng(v); return 1 + 2.4 * (v - 1) ** 3 + 1.4 * (v - 1) ** 2; };
+export const hops = (v) => (v > 0 && v < 1 ? sin(v * PI) : 0);
+export const zeilenVon = (item, vorgabe) => String(item?.text ?? vorgabe).split('\n').map((s) => s.trim().slice(0, 60)).filter(Boolean).slice(0, 12);
+export const merke = (st, key, f) => { if (st.key !== key) { st.key = key; st.s = f(); } return st.s; };
 
 /* ---------- Runde Schrift: Mittellinien der Hausschrift mit dickem, rundem Strich ---------- */
 const S = 7, L = 4.2, HOCH = 28 + S;
 const AUGE = '\u25c9', weit = (ch) => (ch === AUGE ? 26 : zeichen(ch, 2).w); // AUGE steht für ein rundes O, das schauen kann
-const breite = (s, H = HOCH) => (lettern(s).reduce((n, c) => n + weit(c) + S + L, 0) - L) * H / HOCH;
+export const breite = (s, H = HOCH) => (lettern(s).reduce((n, c) => n + weit(c) + S + L, 0) - L) * H / HOCH;
 /** Buchstabe um seine Mitte zeichnen, H = Versalhöhe */
-function rund(g, ch, x, y, H, c, dreh = 0, sx = 1, sy = 1) {
+export function rund(g, ch, x, y, H, c, dreh = 0, sx = 1, sy = 1) {
   const z = zeichen(ch, 2), m = H / HOCH; if (!z.p && !z.fremd) return;
   g.save(); g.translate(x, y); if (dreh) g.rotate(dreh); g.scale(m * sx, m * sy); g.translate(-z.w / 2, -14);
   if (z.fremd) letter(g, ch, 2, c); else { g.strokeStyle = c; g.lineWidth = S; g.lineCap = g.lineJoin = 'round'; g.stroke(z.p); } g.restore();
 }
-function zeile(g, s, x, y, H, c, { mitte, je } = {}) {
+export function zeile(g, s, x, y, H, c, { mitte, je } = {}) {
   const m = H / HOCH; if (mitte) x -= breite(s, H) / 2;
   lettern(s).forEach((ch, i) => { const w = (weit(ch) + S) * m; const o = je?.(i, x + w / 2) || {}; rund(g, ch, x + w / 2 + (o.x || 0), y + H / 2 + (o.y || 0), H, o.c || c, o.dreh, o.sx, o.sy); x += w + L * m; });
 }
 /** Zeilen gleicher Höhe so groß wie möglich in w x h; liefert jeden Buchstaben mit Platz */
-function setzen(varianten, w, h, { links = false, abstand = 1.3 } = {}) {
+export function setzen(varianten, w, h, { links = false, abstand = 1.3 } = {}) {
   let best = { H: 0, L: [] }; for (const V of varianten) { const H = min(h / (1 + (V.length - 1) * abstand), ...V.map((s) => w / breite(s) * HOCH)); if (H > best.H) best = { H, L: V }; }
   const { H, L: V } = best, m = H / HOCH, hoch = V.length ? H * (1 + (V.length - 1) * abstand) : 0, B = max(0, ...V.map((s) => breite(s, H))), P = [];
   V.forEach((s, r) => { let x = links ? 0 : (B - breite(s, H)) / 2; lettern(s).forEach((ch) => { const b = (weit(ch) + S) * m; if (ch !== ' ') P.push({ ch, r, x: x + b / 2, y: H / 2 + r * H * abstand, b }); x += b + L * m; }); });
@@ -37,7 +40,7 @@ const NAME = [['CHAOS', 'COMPUTER', 'CLUB', 'FLENSBURG'], ['CHAOS', 'COMPUTER CL
 
 /* ---------- Figuren ---------- */
 /** Zwei Augen und ein Lächeln, Einheit = Radius des Gesichts */
-function gesicht(g, c, t, k, { x = 0, y = 0, froh = .5 } = {}) {
+export function gesicht(g, c, t, k, { x = 0, y = 0, froh = .5 } = {}) {
   const zu = (t * .31 + hash(k, 5)) % 1 < .035 ? .12 : 1; g.fillStyle = g.strokeStyle = c;
   for (const s of [-1, 1]) { g.beginPath(); g.ellipse(s * .3 + x * .16, -.12 + y * .14, .115, .16 * zu, 0, 0, TAU); g.fill(); }
   g.lineCap = 'round'; g.lineWidth = .1; g.beginPath(); g.arc(x * .16, .06 + y * .14, .34, PI / 2 - .5 - froh * .5, PI / 2 + .5 + froh * .5); g.stroke();
@@ -54,29 +57,36 @@ function moewe(g, t, schatten, akzent, greift) {
   flug(-.25, SAHNE);
 }
 function fisch(g, c) { g.fillStyle = c; g.beginPath(); g.ellipse(-.08, 0, .42, .22, 0, 0, TAU); g.fill(); g.beginPath(); g.moveTo(.2, 0); g.quadraticCurveTo(.4, -.08, .52, -.24); g.quadraticCurveTo(.46, 0, .52, .24); g.quadraticCurveTo(.4, .08, .2, 0); g.fill(); g.fillStyle = DUNKEL; g.beginPath(); g.arc(-.3, -.04, .035, 0, TAU); g.fill(); }
-/** Leuchtturm mit Augen, Fuß bei 0,0, Höhe 1. blick -1..1, licht = Farbe der Laterne */
-function turm(g, t, akzent, licht, blick, by) {
-  const rumpf = () => { g.beginPath(); g.moveTo(-.17, 0); g.lineTo(-.125, -.7); g.quadraticCurveTo(-.12, -.755, -.06, -.755); g.lineTo(.06, -.755); g.quadraticCurveTo(.12, -.755, .125, -.7); g.lineTo(.17, 0); g.quadraticCurveTo(0, .03, -.17, 0); g.closePath(); };
-  g.fillStyle = SAHNE; rumpf(); g.fill(); g.save(); rumpf(); g.clip(); g.fillStyle = akzent; for (const y of [-.36, -.12]) { g.beginPath(); g.moveTo(-.3, y - .055); g.quadraticCurveTo(0, y - .025, .3, y - .055); g.lineTo(.3, y + .055); g.quadraticCurveTo(0, y + .085, -.3, y + .055); g.fill(); } g.restore();
-  g.fillStyle = licht; g.beginPath(); g.roundRect(-.075, -.9, .15, .13, .03); g.fill();
-  g.fillStyle = SAHNE; g.beginPath(); g.roundRect(-.16, -.78, .32, .045, .022); g.fill(); g.fillStyle = akzent; g.beginPath(); g.moveTo(-.12, -.885); g.quadraticCurveTo(-.1, -.985, 0, -.99); g.quadraticCurveTo(.1, -.985, .12, -.885); g.quadraticCurveTo(0, -.905, -.12, -.885); g.fill();
-  g.save(); g.translate(0, -.56); g.scale(.13, .13); gesicht(g, DUNKEL, t, 3, { x: blick * 1.3, y: by, froh: .7 }); g.restore();
+const lager = new Map();
+/** Vereinsgrafik in passender Größe zwischenlagern: Vektorbilder jedes Mal neu zu zeichnen ist auf dem iPad teuer */
+export function grafik(name, h) {
+  const b = asset(name); if (!b) return null; const H = min(1200, 32 * ceil(max(8, h) / 32)), key = name + H; let c = lager.get(key);
+  if (!c) { if (lager.size > 40) lager.clear(); c = document.createElement('canvas'); c.height = H; c.width = max(1, round(H * b.naturalWidth / b.naturalHeight)); c.getContext('2d').drawImage(b, 0, 0, c.width, H); lager.set(key, c); } return c;
 }
+/** Die Rakede: Turmfuß bei 0,0, Turmhöhe H, schub 0..1 = Feuer */
+export function rakede(g, t, H, schub = 1) {
+  const F = .628, c = grafik('rakede.webp', H / F); if (!c) { g.save(); g.scale(H, H); kalkgrund(g, .012); g.restore(); return; }
+  const B = H / F * c.width / c.height, k = c.height; if (schub > .02) { const l = H / F * (1 - F) * schub * (1 + .07 * sin(t * 9) + .04 * sin(t * 14.3)), b = B * (.8 + .2 * schub); g.drawImage(c, 0, k * F, c.width, k * (1 - F), -b / 2, -H * .006, b, l); }
+  g.drawImage(c, 0, 0, c.width, k * F, -B / 2, -H, B, H);
+}
+/** Punktpapier wie im Profilbild */
+export function papier(g, w, h, a) { fill(g, w, h, a); const d = max(9, min(w, h) / 9), r = max(.7, d * .045); g.fillStyle = mix(a, auf(a), .24); g.beginPath(); for (let y = d / 2; y < h; y += d) for (let x = (w % d) / 2; x < w; x += d) { g.moveTo(x + r, y); g.arc(x, y, r, 0, TAU); } g.fill(); }
 
-/* ---------- 1. Name mit Eigenleben: ein Buchstabe steht kopf, dann bricht das Chaos aus ---------- */
+/* ---------- 1. Name mit Eigenleben: ein Buchstabe steht kopf, dann pustet die Rakede alles durcheinander ---------- */
 function clname(g, w, h, t, [a, b], st) {
   const T = 18, k = floor(t / T), f = t - k * T, m = min(w, h) * .08, c = auf(a);
   const s = merke(st, w + '|' + h, () => {
     const q = setzen(NAME, w - 2 * m, h - 2.4 * m, { links: w / h < 1.6 }), n = q.P.length, sp = max(2, round(Math.sqrt(n * w / h))), z = ceil(n / sp), x0 = (w - q.B) / 2, y0 = (h - q.hoch) / 2;
     q.P.forEach((p, i) => { const j = (i * 11 + 5) % n; p.x += x0; p.y += y0; p.X = (j % sp + .5 + (hash(i, 1) - .5) * .5) * w / sp; p.Y = (floor(j / sp) + .5 + (hash(i, 2) - .5) * .5) * h / z; }); return q;
-  }), H = s.H, n = s.P.length, dreher = floor(hash(k, 7) * n);
-  g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip(); fill(g, w, h, a);
+  }), H = s.H, n = s.P.length, dreher = floor(hash(k, 7) * n), RH = min(h * .5, w * .42), flug = eng((f - 5.6) / 3.2), rx = -RH + (w + 2 * RH) * flug, ry = h * (.98 - .96 * flug) + sin(flug * 7) * h * .06;
+  g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip(); papier(g, w, h, a);
   s.P.forEach((p, i) => {
-    const los = ease((f - 6.2 - hash(i, 3) * .9) / 1.6), heim = feder((f - 12 - i * .07) / 1.1), q = los * (1 - heim), X = p.x + (p.X - p.x) * q + sin(t * .8 + i) * H * .12 * q, Y = p.y + (p.Y - p.y) * q + cos(t * .7 + i * 2) * H * .12 * q;
-    const nervoes = f > 5 && f < 6.4 ? sin(t * 13 + i * 2) * .05 * ease((f - 5) / 1.2) : 0; let dreh = nervoes + q * ((hash(i, 4) - .5) * 5 + sin(t * .5 + i) * .5), y = 0;
+    const los = ease((f - 5.6 - 3.2 * (p.x + RH * .8) / (w + 2 * RH)) / 1.1), heim = feder((f - 12 - i * .07) / 1.1), q = los * (1 - heim), X = p.x + (p.X - p.x) * q + sin(t * .8 + i) * H * .12 * q, Y = p.y + (p.Y - p.y) * q + cos(t * .7 + i * 2) * H * .12 * q;
+    const nervoes = f > 4.7 && f < 7 ? sin(t * 13 + i * 2) * .05 * ease((f - 4.7) / 1.2) * (1 - los) : 0; let dreh = nervoes + q * ((hash(i, 4) - .5) * 5 + sin(t * .5 + i) * .5), y = 0;
     if (i === dreher) { const um = feder((f - 3) / .9); dreh += f < 6 ? PI * (1 - um) : 0; y = -hops((f - 2.9) / .7) * H * .45; } else if (abs(i - dreher) === 1) y = -hops((f - 3.5) / .4) * H * .1;
-    rund(g, p.ch, X, Y + y, H, p.r === 0 && p.ch && i < 5 ? b : c, dreh);
+    rund(g, p.ch, X, Y + y, H, i < 5 ? b : c, dreh);
   });
+  if (flug > 0 && flug < 1) { g.translate(rx, ry); g.rotate(PI / 2 - atan2(h * .96, w + 2 * RH) - cos(flug * 7) * .2); rakede(g, t, RH, 1); }
   g.restore();
 }
 
@@ -115,16 +125,21 @@ function clpunkte(g, w, h, t, [a, b]) {
   text([[`${n} ${n === 1 ? 'PUNKT' : 'PUNKTE'}`, 'IN FLENSBURG'], [`${n} ${n === 1 ? 'PUNKT' : 'PUNKTE'} IN FLENSBURG`]], 1 - ease(voll * 2.2), 0); text([['WILLKOMMEN', 'IM CLUB'], ['WILLKOMMEN IM CLUB']], ease(voll * 2.2 - 1.2), 1); g.restore();
 }
 
-/* ---------- 4. Leuchtturm mit Augen ---------- */
+/* ---------- 4. Kalkgrund: erst leuchtet er den Namen an, dann hebt er ab und kommt zurück ---------- */
 function clfeuer(g, w, h, t, [a, b], st) {
-  const v = w / h, breit = v > 1.45, th = breit ? h * .84 : h * .46, boden = h * .95, m = min(w, h) * .07, lx = breit ? w - m - th * .2 : w / 2, ly = boden - th * .835, c = auf(a);
-  const s = merke(st, w + '|' + h, () => { const q = breit ? setzen(NAME, lx - th * .24 - 2 * m, h - 3 * m, { links: true }) : setzen(NAME, w - 2 * m, boden - th - 2.2 * m), x0 = breit ? m + (lx - th * .24 - 2 * m - q.B) / 2 : (w - q.B) / 2, y0 = breit ? (h - q.hoch) / 2 : m + (boden - th - 2.2 * m - q.hoch) / 2; q.P.forEach((p) => { p.x += x0; p.y += y0; p.w = atan2(p.y - ly, p.x - lx); if (p.w < 0) p.w += TAU; }); return q; });
-  const W = s.P.map((p) => p.w), A = min(...W) - .3, E = max(...W) + .3, ph = t / 5.5, w0 = (A + E) / 2 + (E - A) / 2 * sin(ph * PI), oeff = breit ? .16 : .24, R = hypot(w, h);
+  const v = w / h, breit = v > 1.45, th = breit ? h * .84 : h * .47, boden = h * .95, m = min(w, h) * .07, lx = breit ? w - m - th * .2 : w / 2, ly = boden - th * .885, c = auf(a);
+  const s = merke(st, w + '|' + h, () => { const q = breit ? setzen(NAME, lx - th * .24 - 2 * m, h - 3 * m, { links: true }) : setzen(NAME, w - 2 * m, boden - th - 2.2 * m), x0 = breit ? m + (lx - th * .24 - 2 * m - q.B) / 2 : (w - q.B) / 2, y0 = breit ? (h - q.hoch) / 2 - h * .03 : m + (boden - th - 2.2 * m - q.hoch) / 2; q.P.forEach((p) => { p.x += x0; p.y += y0; p.w = atan2(p.y - ly, p.x - lx); if (p.w < 0) p.w += TAU; }); return q; });
+  const T = 33, f = t % T, W = s.P.map((p) => p.w), A = min(...W) - .3, E = max(...W) + .3, w0 = (A + E) / 2 - (E - A) / 2 * cos(f / 5.5 * PI), oeff = breit ? .16 : .24, R = hypot(w, h), licht = ease(f / .8) * ease((22 - f) / .8);
+  const zuend = ease((f - 22.4) / 1.4) * ease((32.6 - f) / .9), rauf = eng((f - 24) / 2.6), runter = eng((f - 28.4) / 3.4), hoch = (h * 1.25) * (f < 27.5 ? rauf * rauf : (1 - runter) ** 2), beben = zuend * eng(1 - hoch / h * 1.6), ruettel = sin(t * 31) * beben * th * .004;
   g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip(); fill(g, w, h, a);
-  for (const [k, q] of [[1.25, .1], [.95, .2], [.62, .34]]) { g.fillStyle = mix(a, b, q); g.beginPath(); g.moveTo(lx, ly); g.arc(lx, ly, R, w0 - oeff * k, w0 + oeff * k); g.fill(); }
-  s.P.forEach((p, i) => { const q = Math.exp(-(((p.w - w0) / oeff) ** 2) * 1.6); rund(g, p.ch, p.x, p.y - q * s.H * .1, s.H, mix(mix16(a, c, .5), q > .5 ? c : c, min(1, q * 1.6)), q * .09 * sin(t * 5 + i)); });
-  g.fillStyle = mix(a, DUNKEL, .55); g.beginPath(); g.ellipse(lx, h * 1.05, breit ? th * .62 : w * .7, h * .12, 0, 0, TAU); g.fill();
-  g.translate(lx, boden); g.rotate(sin(t * 1.1) * .018); g.scale(th, th); turm(g, t, b, mix(b, SAHNE, .55), breit ? cos(w0) : cos(w0) * 1.1, sin(w0)); g.restore();
+  if (licht > 0) for (const [k, q] of [[1.25, .14], [.95, .28], [.62, .46]]) { g.fillStyle = mix(a, b, q * licht); g.beginPath(); g.moveTo(lx, ly); g.arc(lx, ly, R, w0 - oeff * k, w0 + oeff * k); g.fill(); }
+  s.P.forEach((p, i) => { const q = licht * Math.exp(-(((p.w - w0) / oeff) ** 2) * 1.6), hell = max(min(1, q * 1.6), 1 - licht); rund(g, p.ch, p.x, p.y - q * s.H * .1 - beben * abs(sin(t * 9 + i * 1.7)) * s.H * .1, s.H, mix(mix16(a, c, .6), c, hell), q * .09 * sin(t * 5 + i) + beben * .05 * sin(t * 11 + i)); });
+  const welle = (y, k, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(0, h); for (let i = 0; i <= 32; i++) { const x = w * i / 32; g.lineTo(x, y + sin(x / h * 5 + t * .9 + k) * h * .011); } g.lineTo(w, h); g.fill(); };
+  welle(h * .915, 2, mix(a, NACHT, .45));
+  if (beben > .02) { g.fillStyle = SAHNE; g.beginPath(); for (let i = 0; i < 12; i++) { const z = (t * .7 + hash(i, 2)) % 1, d = (i % 2 ? 1 : -1) * z * th * (.2 + .3 * hash(i, 3)), r = th * .05 * beben * sin(PI * min(1, z + .12)) * (1 + hash(i, 4)); if (r > .3) { g.moveTo(lx + d + r, boden); g.arc(lx + d, boden - r * .4, r, 0, TAU); } } g.fill(); }
+  g.save(); g.translate(lx + ruettel, boden - hoch); g.rotate(sin(t * 1.1) * .012); rakede(g, t, th, zuend); g.restore();
+  if (licht > 0) { g.globalAlpha = licht * .9; const [r1, g1, b1] = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16)), v1 = g.createRadialGradient(lx, ly, 0, lx, ly, th * .16); v1.addColorStop(0, `rgba(${r1},${g1},${b1},.95)`); v1.addColorStop(1, `rgba(${r1},${g1},${b1},0)`); g.fillStyle = v1; g.fillRect(lx - th * .2, ly - th * .2, th * .4, th * .4); g.globalAlpha = 1; }
+  welle(h * .955, 0, NACHT); g.restore();
 }
 const mix16 = (x, y, q) => '#' + mix(x, y, q).match(/\d+/g).map((v) => (+v).toString(16).padStart(2, '0')).join('');
 
@@ -151,36 +166,56 @@ const BAND = 'CHAOS COMPUTER CLUB FLENSBURG\nHACKEN, WO ANDERE URLAUB MACHEN\nPU
 function clband(g, w, h, t, [a, b], st, item) {
   const Z = zeilenVon(item, BAND), v = w / h, n = v > 3.2 ? 2 : v > 1.3 ? 3 : v > .7 ? 4 : 6, rh = h / n, B = merke(st, [w, h, a, b, ...Z].join('|'), () => []); g.save();
   for (let i = 0; i < n; i++) {
-    const [bg, fg, pt] = [[a, auf(a), b], [b, auf(b), SAHNE], [mix16(a, SAHNE, .16), auf(a), b]][i % 3], y0 = round(i * rh), hh = max(1, round((i + 1) * rh) - y0), H = rh * .5, s = Z.length ? Z[i % Z.length] : '', R = H * .56;
+    const [bg, fg] = [[a, auf(a)], [b, auf(b)], [HIMMEL, DUNKEL], [SAND, DUNKEL]][i % 4], y0 = round(i * rh), hh = max(1, round((i + 1) * rh) - y0), H = rh * .5, s = Z.length ? Z[i % Z.length] : '', R = H * .56;
     if (!B[i]) { const W = (s ? breite(s, H) + H * .5 : 0) + R * 2 + H * .5, q = document.createElement('canvas'); q.width = max(1, ceil(W)); q.height = hh; const x = q.getContext('2d'); fill(x, q.width, hh, bg); zeile(x, s, H * .5, (hh - H) / 2, H, fg); B[i] = q; }
-    const q = B[i], P = q.width, weg = t * rh * (.42 + .1 * hash(i, 5)), rl = i % 2 ? 1 : -1; let j = 0; for (let x = -((((i % 2 ? -weg : weg) % P) + P) % P); x < w; x += P) { g.drawImage(q, x, y0); punkt(g, x + P - R, y0 + hh / 2 - abs(sin(t * 2.4 + i)) * H * .08, R, pt, t, i * 5 + j++, { dreh: sin(t * 2.4 + i) * .16, x: rl, froh: .8 }); }
+    const q = B[i], P = q.width, weg = t * rh * (.42 + .1 * hash(i, 5)), rl = i % 2 ? 1 : -1; for (let x = -((((i % 2 ? -weg : weg) % P) + P) % P); x < w; x += P) { g.drawImage(q, x, y0); g.save(); g.beginPath(); g.rect(0, y0, w, hh); g.clip(); g.translate(x + P - R * .9, y0 + hh * .66); g.rotate(rl * .3 + sin(t * 2.4 + i) * .06); rakede(g, t, hh * .58, .62); g.restore(); }
   }
   g.restore();
 }
 
-/* ---------- 7. Hacks on the Beach: bei Flut schwimmen die Buchstaben auf ---------- */
-const BEACH = 'HACKS\nON THE\nBEACH\n08.-10.10.2027';
+/* ---------- 7. Hacks on the Beach nach hotb.c3fl.de: Logo mit Lötschirm, Himmel, Förde und Rakeden ---------- */
+const BEACH = '08.-10.10.2027\nSTRANDPAVILLON SOLITÜDE';
 function clbeach(g, w, h, t, [a, b], st, item) {
-  const Z = zeilenVon(item, BEACH), datum = Z.length > 1 ? Z[Z.length - 1] : '', K = datum ? Z.slice(0, -1) : Z, m = min(w, h) * .07, c = auf(a), e = min(w, h);
-  const s = merke(st, [w, h, ...Z].join('|'), () => { const q = setzen(K.length ? [K, [K.join(' ')], ...(K.length > 2 ? [[K[0], K.slice(1).join(' ')]] : [])] : [], w - 2.4 * m, h * .56), y0 = h * .755 - q.hoch - max(0, h * .56 - q.hoch) * .4; q.P.forEach((p) => { p.x += (w - q.B) / 2; p.y += y0; }); q.unten = y0 + q.hoch; return q; });
-  const flut = .5 - .5 * cos(t / 16 * TAU), pegel = h * (.8 - .13 * flut), wog = (x, k = 0) => (sin(x / e * 4.2 + t * 1.05 + k) + .5 * sin(x / e * 7.1 - t * .8 + k * 2)) * e * .016;
-  g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip(); fill(g, w, h, a); g.fillStyle = mix(a, SAHNE, .42); g.beginPath(); g.arc(w * .8, h * .3, e * .24, 0, TAU); g.fill();
-  const wasser = (y, k, f) => { g.fillStyle = f; g.beginPath(); g.moveTo(0, h); for (let i = 0; i <= 40; i++) { const x = w * i / 40; g.lineTo(x, y + wog(x, k)); } g.lineTo(w, h); g.fill(); };
-  wasser(pegel - e * .035, 2, mix(b, SAHNE, .45));
-  s.P.forEach((p) => { const auftrieb = s.unten - (pegel + wog(p.x)) - s.H * .1, q = max(0, auftrieb), nass = eng(q / (e * .02)); rund(g, p.ch, p.x, p.y - q, s.H, c, nass * (wog(p.x + p.b * .5) - wog(p.x - p.b * .5)) / p.b * .8 + nass * sin(t * 1.2 + p.x) * .03); });
-  // Jemand badet
-  const bx = ((t * .035) % 1.3 - .15) * w; punkt(g, bx, pegel + wog(bx) - e * .012, e * .055, SAHNE, t, 2, { x: 1, froh: .9, dreh: sin(t * 1.4) * .12 });
-  wasser(pegel + e * .012, 0, b); wasser(max(pegel + e * .1, h * .93), 4, mix(b, DUNKEL, .35));
-  if (datum) { const oben = pegel + e * .03, H = min(h * .095, (w - 3 * m) / breite(datum) * HOCH); zeile(g, datum, w / 2, oben + (h - oben - H) / 2, H, auf(b), { mitte: true, je: (i, x) => ({ y: wog(x) * .6 }) }); }
+  const Z = zeilenVon(item, BEACH), v = w / h, e = min(w, h), B = min(w * .92, h * (v < .7 ? 1 : 1.32)), m = B / 682, x0 = (w - B) / 2, wasser = h * (v < .7 ? .6 : .665), y0 = wasser + e * .012 - 300 * m; // Logo 682 x 300 Einheiten, Sandhaufen unten rechts
+  const woge = (x, k, amp) => (sin(x / w * PI * (1.1 + v * .35) + t * .32 + k) + .35 * sin(x / h * 4.1 - t * .6 + k)) * h * amp;
+  const meer = (y, k, amp, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(0, h); for (let i = 0; i <= 40; i++) { const x = w * i / 40; g.lineTo(x, y + woge(x, k, amp)); } g.lineTo(w, h); g.fill(); };
+  g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip(); fill(g, w, h, a);
+  const n = v > 2 ? 6 : 2, RH = h * (v < .7 ? .1 : .16); for (let i = 0; i < n; i++) { // Rakeden steigen in Bögen aus dem Wasser
+    const T = 11 + 5 * hash(i, 1), z = t / T + hash(i, 2), k = floor(z), q = z - k, rand = min(.3, x0 / w), X = w * (rand > .1 ? (i % 2 ? 1 - rand * (.15 + .75 * hash(k, i + 3)) : rand * (.15 + .75 * hash(k, i + 3))) : .05 + .9 * hash(k, i + 3)), dx = w * .22 * (hash(k, i + 9) - .5), P = (q) => [X + dx * q * q * 2 + sin(q * 6 + i) * w * .015, h * 1.1 - q * h * 1.45], [px, py] = P(q), [nx, ny] = P(q + .01);
+    g.save(); g.translate(px, py); g.rotate(atan2(ny - py, nx - px) + PI / 2); rakede(g, t + i, RH, 1); g.restore();
+  }
+  meer(wasser - h * .015, 1.2, .03, mix(a, b, .45));
+  const sx = x0 + 528 * m; g.fillStyle = DUNKEL; g.beginPath(); g.ellipse(sx, y0 + 304 * m, 98 * m, 34 * m, 0, 0, TAU); g.fill(); g.fillStyle = SAND; g.beginPath(); g.ellipse(sx, y0 + 304 * m, 95 * m, 31 * m, 0, 0, TAU); g.fill(); // kleine Sandbank
+  const schrift = grafik('hotb-schrift.svg', 156 * m), schirm = grafik('hotb-schirm.svg', 300 * m); if (schrift) g.drawImage(schrift, x0, y0 + 120 * m, 500 * m, 156 * m);
+  if (schirm) { g.save(); g.translate(sx, y0 + 296 * m); g.rotate(sin(t * .9) * .028 + sin(t * 2.3) * .008); g.drawImage(schirm, -94 * m, -296 * m, 262 * m, 300 * m); g.restore(); }
+  meer(wasser + e * .05, 0, .022, b); meer(max(wasser + e * .2, h * .95), 3, .012, mix(b, NACHT, .5));
+  if (Z.length) { const oben = wasser + e * .09, frei = h * .955 - oben, H = min(frei / (1 + (Z.length - 1) * 1.5), h * .11); Z.forEach((z, i) => { const Hz = min(H, (w * .9) / breite(z) * HOCH) * (i ? .82 : 1), y = oben + (frei - H * (1 + (Z.length - 1) * 1.5)) / 2 + i * H * 1.5; zeile(g, z, w / 2, y, Hz, i ? mix(b, auf(b), .85) : auf(b), { mitte: true, je: (j, x) => ({ y: sin(x / h * 5 + t * 1.1 + i) * H * .06 }) }); }); }
   g.restore();
 }
 
+/* ---------- 8. Quallen: treiben durchs Bild und stupsen die Buchstaben an ---------- */
+function qualle(g, t, c, k) { // Schirm um 0,0 mit Radius 1
+  const puls = sin(t * 2.1 + k), br = 1 + .07 * puls, ho = 1 - .08 * puls; g.lineCap = 'round'; g.strokeStyle = mix(c, '#c2488f', .28); g.lineWidth = .075;
+  for (let i = 0; i < 6; i++) { const x = (-.62 + i * .25) * br, l = 1.5 + .5 * hash(i, k); g.beginPath(); for (let j = 0; j <= 10; j++) { const q = j / 10, X = x * (1 - q * .25) + sin(q * 5 - t * 2.1 + i * .8 + k) * .16 * q, Y = .2 + q * l; j ? g.lineTo(X, Y) : g.moveTo(X, Y); } g.stroke(); }
+  g.fillStyle = c; g.beginPath(); g.moveTo(-br, .22); g.bezierCurveTo(-1.08 * br, -1.15 * ho, 1.08 * br, -1.15 * ho, br, .22); for (let i = 0; i < 4; i++) { const x = br - (i + .5) * br / 2; g.quadraticCurveTo(x, .48 + .06 * puls, x - br / 4, .24); } g.closePath(); g.fill();
+  g.fillStyle = mix(c, '#ffffff', .45); g.beginPath(); g.ellipse(-.45 * br, -.42 * ho, .2, .1, -.7, 0, TAU); g.fill(); g.save(); g.translate(0, -.02); g.scale(.72, .72); gesicht(g, DUNKEL, t, k, { froh: .7 }); g.restore();
+}
+function clqualle(g, w, h, t, [a, b], st) {
+  const m = min(w, h) * .09, c = auf(a), v = w / h, s = merke(st, w + '|' + h, () => { const q = setzen(NAME, w - 2 * m, h - 2.6 * m, { links: v < 1.6 }); q.P.forEach((p) => { p.x += (w - q.B) / 2; p.y += (h - q.hoch) / 2; }); return q; }), n = v > 2 ? 4 : 2, r = min(w, h) * .13;
+  const Q = Array.from({ length: n }, (_, i) => { const T = 17 + 6 * hash(i, 1), z = t / T + i / n, k = floor(z), q = z - k, stoss = q + sin(t * 2.1 + i) * .008; return { k: i, x: w * ((i + .5) / n + (hash(k, i) - .5) * .6 / n) + sin(q * 7 + i) * r * .9, y: h + r * 1.6 - stoss * (h + r * 5.2), r: r * (.75 + .5 * hash(i, 5)), w: cos(q * 7 + i) * .22 }; });
+  g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip(); fill(g, w, h, a);
+  g.fillStyle = mix(a, HIMMEL, .3); g.beginPath(); for (let i = 0; i < 18; i++) { const z = (t * (.03 + .03 * hash(i, 1)) + hash(i, 2)) % 1, R = max(1, min(w, h) * (.006 + .01 * hash(i, 3))), x = w * hash(i, 4) + sin(t * .8 + i) * R * 3, y = h * (1.05 - z * 1.1); g.moveTo(x + R, y); g.arc(x, y, R, 0, TAU); } g.fill();
+  s.P.forEach((p, i) => { let dx = 0, dy = 0; for (const q of Q) { const X = p.x - q.x, Y = p.y - q.y, d = hypot(X, Y) || 1, R = q.r * 1.25 + s.H * .5, k = d < R * 1.5 ? ease((R * 1.5 - d) / R) : 0; dx += X / d * k * s.H * .5; dy += Y / d * k * s.H * .5; } rund(g, p.ch, p.x + dx, p.y + dy + sin(t * 1.1 + p.x / w * 5 + p.r) * s.H * .05, s.H, i < 5 ? b : c, eng(dx / s.H, -.6, .6) * .9 + sin(t * .9 + i) * .03); });
+  for (const q of Q) { g.save(); g.translate(q.x, q.y); g.rotate(q.w); g.scale(q.r, q.r); qualle(g, t, b, q.k); g.restore(); } g.restore();
+}
+
 export default {
-  clname: { name: 'Name mit Eigenleben', colors: [PETROL, BERNSTEIN], draw: clname },
-  clkurz: { name: 'Diebische Möwe', colors: [PETROL, BERNSTEIN], draw: clkurz },
-  clpunkte: { name: 'Punkte in Flensburg', colors: [PETROL, BERNSTEIN], draw: clpunkte },
-  clfeuer: { name: 'Neugieriger Leuchtturm', colors: [PETROL, BERNSTEIN], draw: clfeuer },
-  clopen: { name: 'Open Space', colors: [PETROL, BERNSTEIN], text: OFFEN, label: 'Erste Zeile groß, die übrigen darunter', draw: clopen },
-  clband: { name: 'Club-Laufbänder', colors: [PETROL, BERNSTEIN], text: BAND, label: 'Je Zeile ein Band', draw: clband },
-  clbeach: { name: 'Hacks on the Beach', colors: [BERNSTEIN, '#1d6675'], text: BEACH, label: 'Letzte Zeile ist das Datum', draw: clbeach },
+  clname: { name: 'Rakede im Namen', colors: [SAHNE, ROT], draw: clname },
+  clfeuer: { name: 'Kalkgrund hebt ab', colors: [MEER, GELB], draw: clfeuer },
+  clbeach: { name: 'Hacks on the Beach', colors: [HIMMEL, MEER], text: BEACH, label: 'Zeilen im Wasser', draw: clbeach },
+  clkurz: { name: 'Diebische Möwe', colors: [ROT, GELB], draw: clkurz },
+  clpunkte: { name: 'Punkte in Flensburg', colors: [SAND, ROT], draw: clpunkte },
+  clqualle: { name: 'Quallen', colors: [NACHT, ROSA], draw: clqualle },
+  clopen: { name: 'Open Space', colors: [HIMMEL, MEER], text: OFFEN, label: 'Erste Zeile groß, die übrigen darunter', draw: clopen },
+  clband: { name: 'Club-Laufbänder', colors: [MEER, ROT], text: BAND, label: 'Je Zeile ein Band', draw: clband },
 };
