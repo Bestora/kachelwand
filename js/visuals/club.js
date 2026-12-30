@@ -6,7 +6,7 @@ import { kalkgrund } from './kalkgrund.js';
 import { eng, ease, zeichen, lettern, letter } from './zwoelf_schrift.js';
 
 const { sin, cos, abs, min, max, floor, ceil, round, hypot, atan2, PI } = Math;
-const HIMMEL = '#b6e1f9', MEER = '#3b579a', ROT = '#e73747', SAND = '#fdf2d7', GELB = '#ffd740', NACHT = '#26345f', ROSA = '#f79fc8', SAHNE = '#ffffff', DUNKEL = '#222222';
+const HIMMEL = '#b6e1f9', MEER = '#3b579a', ROT = '#e73747', SAND = '#fdf2d7', GELB = '#ffd740', NACHT = '#26345f', ROSA = '#f79fc8', STRAND = '#f9d65c', SAHNE = '#ffffff', DUNKEL = '#222222';
 export { HIMMEL, MEER, ROT, SAND, GELB, NACHT, ROSA, SAHNE, DUNKEL, HOCH, NAME };
 export const auf = (c) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return r * .3 + g * .59 + b * .11 > 150 ? DUNKEL : SAHNE; };
 /** Federnd ankommen */
@@ -173,10 +173,11 @@ function clband(g, w, h, t, [a, b], st, item) {
   g.restore();
 }
 
-/* ---------- 7. Hacks on the Beach nach hotb.c3fl.de: Logo mit Lötschirm, Himmel, Förde und Rakeden ---------- */
+/* ---------- 7. Hacks on the Beach nach hotb.c3fl.de: Logo mit Lötschirm auf der Düne, Himmel, Förde und Rakeden ---------- */
 const BEACH = '08.-10.10.2027\nSTRANDPAVILLON SOLITÜDE';
 function clbeach(g, w, h, t, [a, b], st, item) {
-  const Z = zeilenVon(item, BEACH), v = w / h, e = min(w, h), B = min(w * .92, h * (v < .7 ? 1 : 1.32)), m = B / 682, x0 = (w - B) / 2, wasser = h * (v < .7 ? .6 : .665), y0 = wasser + e * .012 - 300 * m; // Logo 682 x 300 Einheiten, Sandhaufen unten rechts
+  const Z = zeilenVon(item, BEACH), v = w / h, e = min(w, h), B = min(w * .92, h * (v < .7 ? 1 : 1.26)), m = B / 682, x0 = (w - B) / 2, sx = x0 + 528 * m, hoehe = h * (v < .7 ? .54 : .61), tief = h * (v < .7 ? .64 : .71), wasser = tief - h * (v < .7 ? .06 : .1), y0 = hoehe - 297 * m; // Logo 682 x 300 Einheiten, Lötschirm steckt oben in der Düne
+  const duene = (x) => { const q = ease((x - sx + B * .62) / (B * .52)), z = ease((x - sx - B * .1) / (w * .5)); return tief + (hoehe - tief) * q * (1 - z * .3) + sin(x / h * 6.1) * h * .006; };
   const woge = (x, k, amp) => (sin(x / w * PI * (1.1 + v * .35) + t * .32 + k) + .35 * sin(x / h * 4.1 - t * .6 + k)) * h * amp;
   const meer = (y, k, amp, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(0, h); for (let i = 0; i <= 40; i++) { const x = w * i / 40; g.lineTo(x, y + woge(x, k, amp)); } g.lineTo(w, h); g.fill(); };
   g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip(); fill(g, w, h, a);
@@ -184,12 +185,19 @@ function clbeach(g, w, h, t, [a, b], st, item) {
     const T = 11 + 5 * hash(i, 1), z = t / T + hash(i, 2), k = floor(z), q = z - k, rand = min(.3, x0 / w), X = w * (rand > .1 ? (i % 2 ? 1 - rand * (.15 + .75 * hash(k, i + 3)) : rand * (.15 + .75 * hash(k, i + 3))) : .05 + .9 * hash(k, i + 3)), dx = w * .22 * (hash(k, i + 9) - .5), P = (q) => [X + dx * q * q * 2 + sin(q * 6 + i) * w * .015, h * 1.1 - q * h * 1.45], [px, py] = P(q), [nx, ny] = P(q + .01);
     g.save(); g.translate(px, py); g.rotate(atan2(ny - py, nx - px) + PI / 2); rakede(g, t + i, RH, 1); g.restore();
   }
-  meer(wasser - h * .015, 1.2, .03, mix(a, b, .45));
-  const sx = x0 + 528 * m; g.fillStyle = DUNKEL; g.beginPath(); g.ellipse(sx, y0 + 304 * m, 98 * m, 34 * m, 0, 0, TAU); g.fill(); g.fillStyle = SAND; g.beginPath(); g.ellipse(sx, y0 + 304 * m, 95 * m, 31 * m, 0, 0, TAU); g.fill(); // kleine Sandbank
+  meer(wasser - h * .012, 1.2, .018, mix(a, b, .45)); meer(wasser + h * .03, 0, .014, b);
+  // Strand mit Flecken wie auf der Postkarte
+  const N = 48, rand = (f) => { for (let i = 0; i <= N; i++) { const x = w * i / N; g.lineTo(x, f(x)); } };
+  g.fillStyle = STRAND; g.beginPath(); g.moveTo(-9, h + 9); g.lineTo(-9, duene(0)); rand(duene); g.lineTo(w + 9, duene(w)); g.lineTo(w + 9, h + 9); g.closePath(); g.fill(); g.strokeStyle = DUNKEL; g.lineWidth = 3.2 * m; g.lineJoin = 'round'; g.stroke();
+  g.fillStyle = '#e6b83f'; g.beginPath(); const sp = max(5, round(w / e * 9)), d = w / sp; for (let x = 0; x < sp; x++) for (let y = 0; y < ceil(h * .5 / (e * .042)); y++) { const X = (x + hash(x, y)) * d, Y = duene(X) + (y + .75 + hash(y, x + 7) * .7) * e * .042, k = d * (.07 + .15 * hash(x + 3, y + 1)); g.moveTo(X + k, Y); g.ellipse(X, Y, k, k * .55, (hash(y, x) - .5) * .8, 0, TAU); } g.fill();
+  // Die Förde schwappt flach auf den Strand und zieht sich zurück
+  const lauf = (.35 + .65 * (.5 + .5 * sin(t * .55))) * h * .04, saum = (x) => duene(x) + lauf * (1 - ease((x - sx + B * .62) / (B * .3))) * (1 + .35 * sin(x / h * 9 + t * .5)) - ease((x - sx + B * .5) / (B * .2)) * h * .03;
+  const ufer = max(0, sx - B * .38); g.save(); g.beginPath(); g.rect(0, 0, ufer, h); g.clip(); g.fillStyle = b; g.beginPath(); g.moveTo(0, wasser + h * .045); g.lineTo(w, wasser + h * .045); for (let i = N; i >= 0; i--) { const x = w * i / N; g.lineTo(x, max(wasser + h * .045, saum(x))); } g.closePath(); g.fill(); g.strokeStyle = SAHNE; g.lineWidth = 5 * m; g.lineCap = 'round'; g.beginPath(); for (let i = 0; i <= N * 3; i++) { const x = w * i / N / 3; if (saum(x) < duene(x) + 1.5 * m) break; g.lineTo(x, saum(x)); } g.stroke(); g.restore();
+  // Seestern
+  const stx = w * (v > 2 ? .93 : .9), sty = min(h * .9, duene(stx) + e * .15), sr = e * .045; g.save(); g.translate(stx, sty); g.rotate(.3); g.fillStyle = ROT; g.strokeStyle = DUNKEL; g.lineWidth = 2.4 * m; g.beginPath(); for (let i = 0; i < 10; i++) { const z = i * PI / 5 - PI / 2, q = i % 2 ? sr * .46 : sr; g.lineTo(cos(z) * q, sin(z) * q); } g.closePath(); g.stroke(); g.fill(); g.restore();
   const schrift = grafik('hotb-schrift.svg', 156 * m), schirm = grafik('hotb-schirm.svg', 300 * m); if (schrift) g.drawImage(schrift, x0, y0 + 120 * m, 500 * m, 156 * m);
   if (schirm) { g.save(); g.translate(sx, y0 + 296 * m); g.rotate(sin(t * .9) * .028 + sin(t * 2.3) * .008); g.drawImage(schirm, -94 * m, -296 * m, 262 * m, 300 * m); g.restore(); }
-  meer(wasser + e * .05, 0, .022, b); meer(max(wasser + e * .2, h * .95), 3, .012, mix(b, NACHT, .5));
-  if (Z.length) { const oben = wasser + e * .09, frei = h * .955 - oben, H = min(frei / (1 + (Z.length - 1) * 1.5), h * .11); Z.forEach((z, i) => { const Hz = min(H, (w * .9) / breite(z) * HOCH) * (i ? .82 : 1), y = oben + (frei - H * (1 + (Z.length - 1) * 1.5)) / 2 + i * H * 1.5; zeile(g, z, w / 2, y, Hz, i ? mix(b, auf(b), .85) : auf(b), { mitte: true, je: (j, x) => ({ y: sin(x / h * 5 + t * 1.1 + i) * H * .06 }) }); }); }
+  if (Z.length) { const oben = tief + h * .062, frei = h * .965 - oben, H = min(frei / (1 + (Z.length - 1) * 1.45), h * .105); Z.forEach((z, i) => { const Hz = min(H, (w * (v > 2 ? .8 : .78)) / breite(z) * HOCH) * (i ? .8 : 1), y = oben + (frei - H * (1 + (Z.length - 1) * 1.45)) / 2 + i * H * 1.45; zeile(g, z, v > 2 ? w / 2 : w * .45, y, Hz, DUNKEL, { mitte: true }); }); }
   g.restore();
 }
 
@@ -212,7 +220,7 @@ function clqualle(g, w, h, t, [a, b], st) {
 export default {
   clname: { name: 'Rakede im Namen', colors: [SAHNE, ROT], draw: clname },
   clfeuer: { name: 'Kalkgrund hebt ab', colors: [MEER, GELB], draw: clfeuer },
-  clbeach: { name: 'Hacks on the Beach', colors: [HIMMEL, MEER], text: BEACH, label: 'Zeilen im Wasser', draw: clbeach },
+  clbeach: { name: 'Hacks on the Beach', colors: [HIMMEL, MEER], text: BEACH, label: 'Zeilen im Sand', draw: clbeach },
   clkurz: { name: 'Diebische Möwe', colors: [ROT, GELB], draw: clkurz },
   clpunkte: { name: 'Punkte in Flensburg', colors: [SAND, ROT], draw: clpunkte },
   clqualle: { name: 'Quallen', colors: [NACHT, ROSA], draw: clqualle },
