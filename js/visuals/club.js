@@ -173,33 +173,95 @@ function clband(g, w, h, t, [a, b], st, item) {
   g.restore();
 }
 
-/* ---------- 7. Hacks on the Beach nach hotb.c3fl.de: Logo mit Lötschirm auf der Düne, Himmel, Förde und Rakeden ---------- */
+/* ---------- 7. Hacks on the Beach nach hotb.c3fl.de: Logo mit Lötschirm und Strandpavillon auf der Düne, Wind, Wellen, Tonnen und Rakeden ---------- */
+/** Tonne, Wasserlinie bei 0, etwa 1 hoch. art 0 = rote Stumpftonne, 1 = grüne Spitztonne, 2 = rot-weiße Kugel */
+function boje(g, art, t, l) {
+  const f = [ROT, '#1f9d57', ROT][art], form = (c, weg) => { g.beginPath(); weg(); g.closePath(); g.fillStyle = c; g.fill(); g.stroke(); }; g.strokeStyle = DUNKEL; g.lineWidth = l; g.lineJoin = g.lineCap = 'round';
+  if (art === 2) { form(SAHNE, () => g.arc(0, -.2, .36, 0, TAU)); form(ROT, () => { g.moveTo(-.35, -.28); g.quadraticCurveTo(0, -.16, .35, -.28); g.lineTo(.35, -.1); g.quadraticCurveTo(0, .02, -.35, -.1); }); form(DUNKEL, () => g.roundRect(-.06, -.66, .12, .12, .03)); return; }
+  form(f, () => { g.moveTo(-.4, .25); g.lineTo(-.4, -.1); g.quadraticCurveTo(0, -.18, .4, -.1); g.lineTo(.4, .25); });
+  if (art) form(f, () => { g.moveTo(-.25, -.14); g.lineTo(0, -.8); g.lineTo(.25, -.14); }); else form(f, () => { g.moveTo(-.24, -.14); g.lineTo(-.19, -.72); g.lineTo(.19, -.72); g.lineTo(.24, -.14); });
+  g.fillStyle = SAHNE; g.beginPath(); if (art) { g.moveTo(-.165, -.36); g.lineTo(-.115, -.49); g.lineTo(.115, -.49); g.lineTo(.165, -.36); } else g.rect(-.2, -.52, .4, .16); g.fill();
+  const an = ease(sin(t * 1.6 + art * 2) * 3 - 1.4); form(mix('#8a7a45', GELB, an), () => g.arc(0, art ? -.88 : -.82, .09, 0, TAU));
+}
+/** Strandpavillon Solitüde nach dem Drohnenvideo von hotb.c3fl.de: rund, Flachdach, Fensterband, angestrahlte Säulen. Mitte unten bei 0,0, Breite 2, Höhe 1 */
+function pavillon(g, t, nacht, l) {
+  const S = [-72, -43, -14.5, 14.5, 43, 72].map((v) => v * PI / 180), X = sin, dach = (w) => -.84 - .05 * cos(w), bank = (w) => -.42 + .012 * cos(w), fuss = (w) => .07 * cos(w) - .05, rand = DUNKEL, F = ['#ff4fc3', '#35b8ff', '#ffffff', '#ff4fc3', '#8a5bff'];
+  const band = (a, b, f1, f2, R = 1) => { g.beginPath(); for (let i = 0; i <= 10; i++) { const w = a + (b - a) * i / 10; g.lineTo(X(w) * R, f1(w)); } for (let i = 10; i >= 0; i--) { const w = a + (b - a) * i / 10; g.lineTo(X(w) * R, f2(w)); } g.closePath(); }, V = PI / 2;
+  g.lineJoin = g.lineCap = 'round'; g.strokeStyle = rand; g.lineWidth = l; band(-V, V, dach, fuss); g.fillStyle = nacht ? '#1b2447' : '#8d99a8'; g.fill(); g.stroke();
+  band(-V, V, (w) => dach(w) + .02, bank); g.fillStyle = nacht ? '#ffd98a' : '#e9f6fd'; g.fill(); g.save(); g.clip(); // Fensterband mit Leuten
+  if (nacht) for (let i = 0; i < 5; i++) { g.fillStyle = mix('#ffd98a', F[(i + floor(t / 7)) % 5], .45); g.beginPath(); g.arc(-.8 + i * .4, -.8, .2, 0, TAU); g.fill(); }
+  g.fillStyle = nacht ? DUNKEL : mix(DUNKEL, '#e9f6fd', .35); for (let i = 0; i < 11; i++) { const x = -.9 + i * .18 + sin(t * .22 + i * 2.4) * .06, y = -.55 - .05 * hash(i, 1) - abs(sin(t * (1.6 + hash(i, 2)) + i)) * .018; g.beginPath(); g.arc(x, y, .034, 0, TAU); g.fill(); g.beginPath(); g.roundRect(x - .045, y + .03, .09, .3, .04); g.fill(); }
+  g.restore(); g.lineWidth = l * .55; g.strokeStyle = nacht ? '#3a3f5c' : '#5b6673'; g.beginPath(); for (let i = 0; i <= 10; i++) { const w = -V + PI * i / 10; g.lineTo(X(w), dach(w) + .13); } for (let v = -84; v <= 84; v += 9.6) { const w = v * PI / 180; g.moveTo(X(w), dach(w)); g.lineTo(X(w), bank(w)); } g.stroke();
+  g.strokeStyle = rand; g.lineWidth = l * .8; band(-V, V, bank, (w) => bank(w) + .035); g.fillStyle = nacht ? '#4a5278' : SAHNE; g.fill(); g.stroke();
+  for (const w of [-.62, 0, .62]) { band(w - .15, w + .15, (q) => bank(q) + .11, (q) => fuss(q) - .005); g.fillStyle = nacht ? '#0f1530' : '#5b6673'; g.fill(); }
+  S.forEach((w, i) => { const b = .036 * (.45 + .55 * cos(w)), c = F[(i + floor(t / 7)) % 5], c1 = F[(i + floor(t / 7) + 1) % 5], q = ease((t % 7 - 5.4) / 1.6), licht = mix16(c, c1, q); band(w - b, w + b, dach, fuss, 1.012); g.fillStyle = nacht ? mix(licht, '#1b2447', .25) : SAHNE; g.fill(); g.lineWidth = l * .7; g.stroke(); const y = bank(w) + .05; g.fillStyle = nacht ? SAHNE : GELB; g.beginPath(); g.arc(X(w) * 1.012, y, nacht ? .034 : .018, 0, TAU); g.fill(); });
+  band(-V, V, (w) => dach(w) - .085, (w) => dach(w) + .012, 1.12); g.fillStyle = nacht ? '#39426b' : SAHNE; g.fill(); g.lineWidth = l; g.stroke();
+}
 const BEACH = '08.-10.10.2027\nSTRANDPAVILLON SOLITÜDE';
 function clbeach(g, w, h, t, [a, b], st, item) {
-  const Z = zeilenVon(item, BEACH), v = w / h, e = min(w, h), B = min(w * .92, h * (v < .7 ? 1 : 1.26)), m = B / 682, x0 = (w - B) / 2, sx = x0 + 528 * m, hoehe = h * (v < .7 ? .54 : .61), tief = h * (v < .7 ? .64 : .71), wasser = tief - h * (v < .7 ? .06 : .1), y0 = hoehe - 297 * m; // Logo 682 x 300 Einheiten, Lötschirm steckt oben in der Düne
-  const duene = (x) => { const q = ease((x - sx + B * .62) / (B * .52)), z = ease((x - sx - B * .1) / (w * .5)); return tief + (hoehe - tief) * q * (1 - z * .3) + sin(x / h * 6.1) * h * .006; };
-  const woge = (x, k, amp) => (sin(x / w * PI * (1.1 + v * .35) + t * .32 + k) + .35 * sin(x / h * 4.1 - t * .6 + k)) * h * amp;
-  const meer = (y, k, amp, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(0, h); for (let i = 0; i <= 40; i++) { const x = w * i / 40; g.lineTo(x, y + woge(x, k, amp)); } g.lineTo(w, h); g.fill(); };
+  const Z = zeilenVon(item, BEACH), v = w / h, e = min(w, h), B = min(w * .92, h * (v < .7 ? 1 : 1.26)), m = B / 682, x0 = (w - B) / 2, sx = x0 + 528 * m, hoehe = h * (v < .7 ? .54 : .61), tief = h * (v < .7 ? .66 : .75), wasser = hoehe - 12 * m, y0 = hoehe - 297 * m; // Logo 682 x 300 Einheiten, Lötschirm steckt oben in der Düne
+  const ph = min(h * .33, (w - sx - B * .19) / 2.5), px = sx + B * .175 + ph * 1.12; // Pavillon rechts vom Schirm
+  const duene = (x) => { const q = ease((x - sx + B * .62) / (B * .52)), z = ease((x - (v > 1.9 ? px + ph * 1.5 : sx + B * .1)) / (w * .16)); return tief + (hoehe - tief) * q * (1 - z * (v > 3 ? .9 : .3)) + sin(x / h * 6.1) * h * .006; };
+  const boe = ease(.5 + .42 * sin(t * .47) + .3 * sin(t * .29 + 1.7)), lw = 3.2 * m; // Wind kommt von links, boe 0..1
+  // Spitze Wellenkämme mit Schaumkronen, die nach rechts ziehen
+  const see = (y, len, amp, tempo, k, c, schaum) => {
+    const A = amp * (.75 + .5 * boe), u = (x) => x / len * TAU - t * tempo + k, f = (x) => y - A * (cos(u(x)) + .28 * cos(2 * u(x))), n = min(220, ceil(w / len * 14)); g.fillStyle = c; g.beginPath(); g.moveTo(0, h); for (let i = 0; i <= n; i++) g.lineTo(w * i / n, f(w * i / n)); g.lineTo(w, h); g.fill();
+    if (schaum) { g.strokeStyle = SAHNE; g.lineCap = 'round'; g.lineWidth = lw * schaum; g.beginPath(); for (let i = floor(-t * tempo / TAU + k / TAU) - 1, e = ceil(u(w) / TAU) + 1; i <= e; i++) { const x = (i * TAU + t * tempo - k) / TAU * len, b = len * (.09 + .1 * hash(i, k) * boe); for (let j = 0; j <= 6; j++) { const X = x - b * .8 + b * 1.8 * j / 6; j ? g.lineTo(X, f(X) + lw * .3) : g.moveTo(X, f(X) + lw * .3); } } g.stroke(); }
+    return f;
+  };
+  const tonne = (x, y, gr, art, f) => { g.save(); g.translate(x, f(x) + y); g.rotate((f(x + gr * .4) - f(x - gr * .4)) / (gr * .8) * .8 + .05 + boe * .12 + sin(t * 1.3 + x) * .05); g.scale(gr, gr); boje(g, art, t, lw / gr); g.restore(); };
   g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip(); fill(g, w, h, a);
   const n = v > 2 ? 6 : 2, RH = h * (v < .7 ? .1 : .16); for (let i = 0; i < n; i++) { // Rakeden steigen in Bögen aus dem Wasser
     const T = 11 + 5 * hash(i, 1), z = t / T + hash(i, 2), k = floor(z), q = z - k, rand = min(.3, x0 / w), X = w * (rand > .1 ? (i % 2 ? 1 - rand * (.15 + .75 * hash(k, i + 3)) : rand * (.15 + .75 * hash(k, i + 3))) : .05 + .9 * hash(k, i + 3)), dx = w * .22 * (hash(k, i + 9) - .5), P = (q) => [X + dx * q * q * 2 + sin(q * 6 + i) * w * .015, h * 1.1 - q * h * 1.45], [px, py] = P(q), [nx, ny] = P(q + .01);
     g.save(); g.translate(px, py); g.rotate(atan2(ny - py, nx - px) + PI / 2); rakede(g, t + i, RH, 1); g.restore();
   }
-  meer(wasser - h * .012, 1.2, .018, mix(a, b, .45)); meer(wasser + h * .03, 0, .014, b);
+  // Windstriche mit Kringel
+  g.strokeStyle = SAHNE; g.lineCap = 'round'; g.lineWidth = lw * 1.25;
+  for (let i = 0; i < (v > 2 ? 5 : 3); i++) { const T = 4.6 + 2 * hash(i, 1), z = t / T + hash(i, 2), k = floor(z), q = z - k, L = e * (.5 + .3 * hash(k, i)), x = w * (hash(k, i + 5) * 1.05 - .15) + q * e * .3, y = hoehe * (.1 + .75 * hash(k, i + 11)), r = L * .1, bis = ease(q * 1.7), ab = ease(q * 1.7 - .7); g.globalAlpha = .55 + .45 * boe; g.beginPath(); let los = true;
+    for (let j = 0; j <= 44; j++) { const p = j / 44; if (p > bis || p < ab) continue; let X, Y; if (p < .62) { X = x + L * p / .62; Y = y + sin(p * 9) * r * .22 * (1 - p / .62); } else { const w1 = PI / 2 - (p - .62) / .38 * 4.9, R = r * (1 - (p - .62) / .38 * .55); X = x + L + cos(w1) * R; Y = y - r + sin(w1) * R; } los ? g.moveTo(X, Y) : g.lineTo(X, Y); los = false; } g.stroke(); } g.globalAlpha = 1;
+  const kante = max(0, sx - B * .38), BG = min(h * .15, e * .17);
+  const f1 = see(wasser + h * .004, h * .19, h * .008, .8, 1, mix(a, b, .42), .55); if (v > 2) tonne(x0 * .82, 0, BG * .6, 1, f1); if (v > 3) tonne(w * .965, 0, BG * .62, 0, f1);
+  const f2 = see(wasser + h * .042, h * .28, h * .0125, 1.05, 3, mix(a, b, .74), .8); if (v > 2) tonne(x0 * .26, h * .004, BG, 0, f2); if (v > 3) tonne(w * .9, 0, BG * .8, 1, f2);
+  const f3 = see(wasser + h * .088, h * .38, h * .015, 1.25, 5, b, 1.1); if (v > 2) tonne(x0 * .56, h * .01, BG * .72, 2, f3); else { tonne(w * .09, h * .012, BG * .62, 0, f3); tonne(w * .24, h * .018, BG * .56, 1, f3); }
+  if (v > 1.9) { g.save(); g.translate(px, duene(px) + ph * .02); g.scale(ph, ph); pavillon(g, t, false, lw / ph); g.restore(); }
+  const schirm = grafik('hotb-schirm.svg', 300 * m); // Der Lötkolben steckt direkt im Sand, der Sandhaufen der Vorlage fällt weg
+  if (schirm) { g.save(); g.translate(sx, duene(sx) + 10 * m); g.rotate(boe * .055 - .012 + sin(t * 2.1) * .012 + sin(t * 7.3) * .007 * boe); g.drawImage(schirm, 0, 0, schirm.width, schirm.height * .927, -97 * m, -278 * m, 262 * m, 278 * m); g.restore(); }
   // Strand mit Flecken wie auf der Postkarte
   const N = 48, rand = (f) => { for (let i = 0; i <= N; i++) { const x = w * i / N; g.lineTo(x, f(x)); } };
-  g.fillStyle = STRAND; g.beginPath(); g.moveTo(-9, h + 9); g.lineTo(-9, duene(0)); rand(duene); g.lineTo(w + 9, duene(w)); g.lineTo(w + 9, h + 9); g.closePath(); g.fill(); g.strokeStyle = DUNKEL; g.lineWidth = 3.2 * m; g.lineJoin = 'round'; g.stroke();
-  g.fillStyle = '#e6b83f'; g.beginPath(); const sp = max(5, round(w / e * 9)), d = w / sp; for (let x = 0; x < sp; x++) for (let y = 0; y < ceil(h * .5 / (e * .042)); y++) { const X = (x + hash(x, y)) * d, Y = duene(X) + (y + .75 + hash(y, x + 7) * .7) * e * .042, k = d * (.07 + .15 * hash(x + 3, y + 1)); g.moveTo(X + k, Y); g.ellipse(X, Y, k, k * .55, (hash(y, x) - .5) * .8, 0, TAU); } g.fill();
+  const sand = st.sand?.key === w + '|' + h ? st.sand.c : (() => { const c = document.createElement('canvas'); c.width = max(1, ceil(w)); c.height = max(1, ceil(h)); const k = c.getContext('2d');
+  k.fillStyle = STRAND; k.beginPath(); k.moveTo(-9, h + 9); k.lineTo(-9, duene(0)); for (let i = 0; i <= N; i++) k.lineTo(w * i / N, duene(w * i / N)); k.lineTo(w + 9, duene(w)); k.lineTo(w + 9, h + 9); k.closePath(); k.fill(); k.strokeStyle = DUNKEL; k.lineWidth = 3.2 * m; k.lineJoin = 'round'; k.stroke();
+  k.fillStyle = '#e6b83f'; k.beginPath(); const sp = max(5, round(w / e * 9)), d = w / sp; for (let x = 0; x < sp; x++) for (let y = 0; y < ceil(h * .5 / (e * .042)); y++) { const X = (x + hash(x, y)) * d, Y = duene(X) + (y + .75 + hash(y, x + 7) * .7) * e * .042, kk = d * (.07 + .15 * hash(x + 3, y + 1)); k.moveTo(X + kk, Y); k.ellipse(X, Y, kk, kk * .55, (hash(y, x) - .5) * .8, 0, TAU); } k.fill();
+  st.sand = { key: w + '|' + h, c }; return c; })(); g.drawImage(sand, 0, 0);
   // Die Förde schwappt flach auf den Strand und zieht sich zurück
   const lauf = (.35 + .65 * (.5 + .5 * sin(t * .55))) * h * .04, saum = (x) => duene(x) + lauf * (1 - ease((x - sx + B * .62) / (B * .3))) * (1 + .35 * sin(x / h * 9 + t * .5)) - ease((x - sx + B * .5) / (B * .2)) * h * .03;
-  const ufer = max(0, sx - B * .38); g.save(); g.beginPath(); g.rect(0, 0, ufer, h); g.clip(); g.fillStyle = b; g.beginPath(); g.moveTo(0, wasser + h * .045); g.lineTo(w, wasser + h * .045); for (let i = N; i >= 0; i--) { const x = w * i / N; g.lineTo(x, max(wasser + h * .045, saum(x))); } g.closePath(); g.fill(); g.strokeStyle = SAHNE; g.lineWidth = 5 * m; g.lineCap = 'round'; g.beginPath(); for (let i = 0; i <= N * 3; i++) { const x = w * i / N / 3; if (saum(x) < duene(x) + 1.5 * m) break; g.lineTo(x, saum(x)); } g.stroke(); g.restore();
+  const ufer = max(0, sx - B * .38); g.save(); g.beginPath(); g.rect(0, 0, ufer, h); g.clip(); g.fillStyle = b; g.beginPath(); for (let i = 0; i <= N; i++) g.lineTo(w * i / N, wasser + h * .115); for (let i = N; i >= 0; i--) { const x = w * i / N; g.lineTo(x, max(wasser + h * .115, saum(x))); } g.closePath(); g.fill(); g.strokeStyle = SAHNE; g.lineWidth = 5 * m; g.lineCap = 'round'; g.beginPath(); for (let i = 0; i <= N * 3; i++) { const x = w * i / N / 3; if (saum(x) < duene(x) + 1.5 * m) break; g.lineTo(x, saum(x)); } g.stroke(); g.restore();
+  // Böen treiben Sand über die Düne
+  g.strokeStyle = '#d9a732'; g.lineWidth = lw * .8; g.lineCap = 'round'; g.beginPath(); for (let i = 0; i < 26; i++) { const z = (t * (.22 + .16 * hash(i, 1)) + hash(i, 2)) % 1, x = sx - B * .3 + z * (w - sx + B * .4), y = duene(x) - e * (.006 + .055 * hash(i, 3) * sin(z * PI)), l = e * .03 * boe * sin(z * PI) * (.4 + hash(i, 4)); if (l > .8) { g.moveTo(x, y); g.lineTo(x + l, y - l * .12); } } g.stroke();
+  if (v > 1.9) { // Strandflagge knattert im Wind
+    const fx = px, fy = duene(px) - ph * .93, fh = min(h * .3, ph * .95), fb = fh * .72, st1 = fh * .16; g.save(); g.translate(fx, fy); g.rotate(boe * .035); g.strokeStyle = DUNKEL; g.lineWidth = lw * 1.4; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -fh); g.stroke(); const Y = (q) => sin(q * 6.5 - t * (6.2)) * fh * .045 * q * (.5 + .8 * boe) + (1 - boe) * q * q * fh * .16, zug = (o) => { for (let j = 0; j <= 14; j++) g.lineTo(fb * j / 14, -fh + o + Y(j / 14)); }, rueck = (o) => { for (let j = 14; j >= 0; j--) g.lineTo(fb * j / 14, -fh + o + Y(j / 14)); };
+    [HIMMEL, MEER, SAND].forEach((c, i) => { g.fillStyle = c; g.beginPath(); zug(i * st1); rueck((i + 1) * st1 + .5); g.closePath(); g.fill(); }); g.lineWidth = lw; g.lineJoin = 'round'; g.beginPath(); zug(0); rueck(3 * st1); g.closePath(); g.stroke(); g.restore();
+  }
   // Seestern
   const stx = w * (v > 2 ? .93 : .9), sty = min(h * .9, duene(stx) + e * .15), sr = e * .045; g.save(); g.translate(stx, sty); g.rotate(.3); g.fillStyle = ROT; g.strokeStyle = DUNKEL; g.lineWidth = 2.4 * m; g.beginPath(); for (let i = 0; i < 10; i++) { const z = i * PI / 5 - PI / 2, q = i % 2 ? sr * .46 : sr; g.lineTo(cos(z) * q, sin(z) * q); } g.closePath(); g.stroke(); g.fill(); g.restore();
-  const schrift = grafik('hotb-schrift.svg', 156 * m), schirm = grafik('hotb-schirm.svg', 300 * m); if (schrift) g.drawImage(schrift, x0, y0 + 120 * m, 500 * m, 156 * m);
-  if (schirm) { g.save(); g.translate(sx, y0 + 296 * m); g.rotate(sin(t * .9) * .028 + sin(t * 2.3) * .008); g.drawImage(schirm, -94 * m, -296 * m, 262 * m, 300 * m); g.restore(); }
-  if (Z.length) { const oben = tief + h * .062, frei = h * .965 - oben, H = min(frei / (1 + (Z.length - 1) * 1.45), h * .105); Z.forEach((z, i) => { const Hz = min(H, (w * (v > 2 ? .8 : .78)) / breite(z) * HOCH) * (i ? .8 : 1), y = oben + (frei - H * (1 + (Z.length - 1) * 1.45)) / 2 + i * H * 1.45; zeile(g, z, v > 2 ? w / 2 : w * .45, y, Hz, DUNKEL, { mitte: true }); }); }
+  const schrift = grafik('hotb-schrift.svg', 156 * m); if (schrift) g.drawImage(schrift, x0, y0 + 120 * m, 500 * m, 156 * m);
+  if (Z.length) { const oben = tief + h * .055, frei = h * .965 - oben, H = min(frei / (1 + (Z.length - 1) * 1.45), h * .105); Z.forEach((z, i) => { const Hz = min(H, (w * (v > 2 ? .8 : .78)) / breite(z) * HOCH) * (i ? .8 : 1), y = oben + (frei - H * (1 + (Z.length - 1) * 1.45)) / 2 + i * H * 1.45; zeile(g, z, v > 2 ? w / 2 : w * .45, y, Hz, DUNKEL, { mitte: true }); }); }
   g.restore();
 }
+
+/* ---------- 7b. Strandpavillon bei Nacht ---------- */
+const PAVILLON = 'STRANDPAVILLON\nSOLITÜDE';
+function clpavillon(g, w, h, t, [a, b], st, item) {
+  const Z = zeilenVon(item, PAVILLON), v = w / h, breit = v > 1.7 && Z.length, m = min(w, h) * .08, ph = breit ? min(h * .56, w * .2) : min(w * .4, h * .36), boden = h * .8, px = breit ? w - m - ph * 1.15 : w / 2, c = auf(a), F = ['#ff4fc3', '#35b8ff', '#ffffff', '#ff4fc3', '#8a5bff'];
+  const s = merke(st, [w, h, ...Z].join('|'), () => { const q = Z.length ? setzen([Z, [Z.join(' ')]], breit ? w - 3 * m - ph * 2.3 : w - 2 * m, breit ? h * .5 : boden - ph * 1.05 - 2 * m, { links: breit }) : { P: [], H: 1, B: 0, hoch: 0 }; q.x = breit ? m : (w - q.B) / 2; q.y = breit ? (boden - q.hoch) / 2 : m + max(0, boden - ph * 1.05 - 2 * m - q.hoch) / 2; return q; });
+  g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip(); fill(g, w, h, a); g.fillStyle = mix(a, c, .6); g.beginPath(); for (let i = 0; i < 40; i++) { const x = hash(i, 1) * w, y = hash(i, 2) * boden * .8, r = max(.6, min(w, h) * .004 * (.5 + hash(i, 3))) * (.8 + .3 * sin(t * .8 + i)); g.moveTo(x + r, y); g.arc(x, y, r, 0, TAU); } g.fill();
+  schein(g, px, boden - ph * .45, ph * 1.9, ph * 1.15, ROSA, .3 + .06 * sin(t * .9)); s.P.forEach((p, i) => rund(g, p.ch, s.x + p.x, s.y + p.y - max(0, sin(t * 1.6 - i * .33)) ** 6 * s.H * .1, s.H, p.r === 0 ? c : b));
+  g.fillStyle = mix(a, STRAND, .42); g.beginPath(); g.moveTo(0, h); for (let i = 0; i <= 30; i++) { const x = w * i / 30, d = (x - px) / ph; g.lineTo(x, boden + (1 - Math.exp(-d * d * .3)) * h * .055 - h * .005); } g.lineTo(w, h); g.fill();
+  g.save(); g.translate(px, boden); g.scale(ph, ph); pavillon(g, t, true, max(1.2, min(w, h) * .006) / ph); g.restore();
+  // Förde im Vordergrund, darin spiegeln sich die Lichter
+  const y0 = h * .885, W = (x) => y0 + (sin(x / h * 6 + t * .9) + .4 * sin(x / h * 11 - t)) * h * .008; g.fillStyle = mix(a, MEER, .55); g.beginPath(); g.moveTo(0, h); for (let i = 0; i <= 40; i++) g.lineTo(w * i / 40, W(w * i / 40)); g.lineTo(w, h); g.fill(); g.save(); g.clip(); g.lineCap = 'round';
+  [-72, -43, -14.5, 14.5, 43, 72].forEach((g0, i) => { const x = px + sin(g0 * PI / 180) * ph, k = floor(t / 7); g.strokeStyle = mix(F[(i + k) % 5], F[(i + k + 1) % 5], ease((t % 7 - 5.4) / 1.6)); g.globalAlpha = .65; g.lineWidth = max(1.4, h * .009); g.beginPath(); for (let j = 0; j < 4; j++) { const y = y0 + h * (.022 + j * .027), l = ph * (.075 - j * .012), dx = sin(t * 1.7 + j * 1.9 + i) * ph * .03; g.moveTo(x + dx - l, y); g.lineTo(x + dx + l, y); } g.stroke(); }); g.restore(); g.restore();
+}
+function schein(g, x, y, rx, ry, c, kraft) { const [r, gr, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), v = g.createRadialGradient(0, 0, 0, 0, 0, 1); for (const [s, q] of [[0, 1], [.4, .5], [.75, .12], [1, 0]]) v.addColorStop(s, `rgba(${r},${gr},${b},${q * kraft})`); g.save(); g.translate(x, y); g.scale(rx, ry); g.fillStyle = v; g.beginPath(); g.arc(0, 0, 1, 0, TAU); g.fill(); g.restore(); }
 
 /* ---------- 8. Quallen: treiben durchs Bild und stupsen die Buchstaben an ---------- */
 function qualle(g, t, c, k) { // Schirm um 0,0 mit Radius 1
@@ -221,6 +283,7 @@ export default {
   clname: { name: 'Rakede im Namen', colors: [SAHNE, ROT], draw: clname },
   clfeuer: { name: 'Kalkgrund hebt ab', colors: [MEER, GELB], draw: clfeuer },
   clbeach: { name: 'Hacks on the Beach', colors: [HIMMEL, MEER], text: BEACH, label: 'Zeilen im Sand', draw: clbeach },
+  clpavillon: { name: 'Strandpavillon bei Nacht', colors: [NACHT, ROSA], text: PAVILLON, label: 'Schriftzug', draw: clpavillon },
   clkurz: { name: 'Diebische Möwe', colors: [ROT, GELB], draw: clkurz },
   clpunkte: { name: 'Punkte in Flensburg', colors: [SAND, ROT], draw: clpunkte },
   clqualle: { name: 'Quallen', colors: [NACHT, ROSA], draw: clqualle },
