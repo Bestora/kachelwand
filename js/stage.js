@@ -2,6 +2,8 @@ import { store, current, change, emit } from './store.js';
 import { homography, project, toCss, isConvex, baseSize, tileRects, itemFor, allItems } from './geometry.js';
 import { createLayer, fitLayer } from './content.js';
 import { visualFor, paint, colorsOf, timerRuns } from './visuals.js';
+import { spielt } from './visuals/spiel_flatter.js';
+import { abfragen } from './pad.js';
 
 const stage = document.getElementById('stage');
 const overlay = document.getElementById('overlay');
@@ -94,18 +96,23 @@ function swap(s, slot, item) {
 let lastDraw = 0;
 export function tick(ms) {
   requestAnimationFrame(tick);
-  if (ms - lastDraw < 30) return;
+  abfragen();
+  const spiel = spielt(); // beim Mitspielen volle Bildrate
+  if (ms - lastDraw < (spiel ? 12 : 30)) return;
   lastDraw = ms;
   const t = (Date.now() % 86400000) / 1000;
   for (const s of store.state.surfaces) {
     const v = views.get(s.id);
     if (!v) continue;
     if (v.since === undefined || v.at !== s.at) { v.since = t; v.at = s.at; }
+    if (spiel && v.slots.some((x) => x.src === 'flatter')) v.since += t - v.seen; // Motivwechsel wartet, bis die Runde vorbei ist
+    v.seen = t;
     const step = s.every > 0 ? Math.floor(Math.max(0, t - v.since) / s.every) : 0;
     const drawn = new Map(); // gleiches Muster nur einmal rechnen, dann kopieren
     for (const slot of v.slots) {
       const item = itemFor(s, slot.c, slot.r, step);
       const key = item ? item.id + item.type + (item.type === 'text' ? '' : item.src) : '';
+      slot.src = item?.type === 'visual' ? item.src : '';
       if (key !== slot.key) { slot.key = key; swap(s, slot, item); }
       const canvas = slot.layer?.node;
       if (!item || canvas?.tagName !== 'CANVAS') continue;

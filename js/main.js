@@ -5,6 +5,8 @@ import { VERSION } from './version.js';
 import { wallLink } from './link.js';
 import { startRemote } from './remote.js';
 import { youtubeStuck } from './youtube.js';
+import { starten } from './pad.js';
+import { spielt } from './visuals/spiel_flatter.js';
 
 const secret = new URLSearchParams(location.hash.slice(1)).get('fern');
 
@@ -72,6 +74,7 @@ requestAnimationFrame(tick);
 if (secret) startRemote(secret, toast);
 else {
   if (localStorage.getItem(SHOW)) setShow(true);
+  starten((da) => toast(da ? 'Controller verbunden' : 'Controller getrennt', 2500), () => ui.show);
   dropUnusedFiles().catch(() => {});
   navigator.storage?.persist?.().catch(() => {});
   startWall().catch(() => { ui.link = 'Fernsteuerung: geht in diesem Browser nicht'; render(); });
@@ -120,7 +123,7 @@ sw?.register('sw.js', { updateViaCache: 'none' }).then((r) => { registration = r
 // Eigene Adresse je Neustart, damit auch Kiosk-Apps ohne Service Worker nichts Altes aus dem Zwischenspeicher holen
 const restart = () => location.replace('app.html?t=' + Date.now() + location.hash);
 setInterval(async () => {
-  const busy = !ui.show && Date.now() - lastTouch < 60000;
+  const busy = spielt() || (!ui.show && Date.now() - lastTouch < 60000); // nie mitten in einer Runde neu laden
   if (updated && !busy) return restart();
   try {
     const { version } = await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json();

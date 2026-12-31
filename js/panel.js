@@ -276,6 +276,7 @@ export function initPanel() {
     } else if (d.visual) {
       const s = current(), it = visualItem(d.visual, arrowDir);
       if (VISUALS[d.visual].text) toast('Text und Farben änderst du unter „Inhalt“.');
+      if (VISUALS[d.visual].spielbar) toast('Mitspielen: Controller mit dem Beamer-Gerät koppeln und A drücken.', 4000);
       if (VISUALS[d.visual].timer) toast('Den Countdown startest du unter „Inhalt“.');
       if (add || ui.cells.size) { addItem(it); openItem = null; }
       else change(() => { s.items = [it]; s.at = 0; s.cells = {}; s.pool = []; });

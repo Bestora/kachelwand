@@ -1,6 +1,7 @@
 // Flatter-Möwe: eine dicke Möwe hüpft durch Hafenlücken. Jede Runde wird einmal aus hash() vorausberechnet,
 // die Lücken legen sich um die geflogene Bahn. So passt es immer knapp, und jedes Gerät zeigt dasselbe Bild.
 import { TAU, fill, hash, rgb } from './kit.js';
+import * as pad from '../pad.js';
 
 const INK = '#0b0d1c', WHITE = '#ffffff', FONT = '"DIN Alternate", "Avenir Next", system-ui, sans-serif';
 const { sin, cos, abs, min, max, floor, round, PI, exp, ceil } = Math;
@@ -75,6 +76,69 @@ function play(n) {
   for (const q of segs) { q.t0 = when(q.x0); q.t1 = when(q.x1); q.y = path(q.x0); ev.push({ t: q.t0, e: 'pow', x: q.x0 + .4, y: q.y, m: q.m, k: q.from }); }
   score.sort((p, q) => p[0] - q[0]); ev.sort((p, q) => p.t - q.t);
   return { n, obs, segs, X, Y, W, F, S, rate, end, tc, xc, yc, size, path, items, ev, score, total: score.reduce((p, q) => p + q[1], 0) };
+}
+
+/* ---------- Mitspielen: eine Runde, die live gerechnet wird. Sie sieht für die Grafik aus wie ein fertiger Film ---------- */
+const NIE = 1e9, DL = 4.7, DAUER = { gross: 5, klein: 6.5, rakete: 4, schwarm: 7 }, BEST = 'kachelwand.flatter.rekord';
+let live = null, zuletzt = -1;
+const rekord = () => { try { return +localStorage.getItem(BEST) || 0; } catch { return 0; } };
+/** Läuft gerade eine gespielte Runde? Dann zeichnet die Wand schneller und wechselt das Motiv nicht. */
+export const spielt = () => !!live && abs((Date.now() % 86400000) / 1000 - zuletzt) < 1.5;
+export const stand = () => live;
+
+export function neueRunde(n) {
+  const r = { n, live: true, tau: 0, rest: 0, x: 0, y: FLOAT, v: 0, flap: 9, z: 1, k: -1, mitte: 3.5, extra: 4, art: floor(hash(n, 1) * 4), schutz: 0, tot: 0, best: rekord(), total: 0, tc: NIE, xc: LB, yc: 0, end: -1, obs: [], segs: [], items: [], ev: [], score: [], X: [], Y: [], W: [], F: [], rate: [] };
+  r.size = () => r.z;
+  r.path = (px) => { let lo = 0, hi = r.end; while (lo < hi) { const q = (lo + hi) >> 1; if (r.X[q] < px) lo = q + 1; else hi = q; } return r.Y[lo]; };
+  schritt(r, false); return r;
+}
+const gibt = (r, p) => { r.total += p; r.score.push([r.tau, p]); };
+const modus = (r) => r.segs.find((s) => r.tau >= s.t0 && r.tau < s.t1);
+
+/** Hindernisse, Fischbrötchen und Extras vor der Möwe nachlegen */
+function bauen(r) {
+  while (r.k < 0 || r.obs[r.obs.length - 1].x < r.x + 26) {
+    r.k++; const k = r.k, x = 8.5 + k * DL, eng = min(1, k / 45), luecke = 2.65 + 1.35 * (1 - eng) + .5 * max(0, 1 - k / 8), vor = r.mitte; // wird langsam enger
+    let m = vor + (hash(r.n, k + 100) - .5) * (1.2 + 3.6 * min(1, k / 30)); const lo = .7 + luecke / 2, hi = 6.35 - luecke / 2; if (m < lo) m = 2 * lo - m; if (m > hi) m = 2 * hi - m; m = r.mitte = clamp(m, lo, hi);
+    r.obs.push({ k, n: r.n, x, m: '', aim: m, T: m + luecke / 2, G: m - luecke / 2, lower: floor(hash(r.n, k + 260) * 4), upper: floor(hash(r.n, k + 290) * 5), eng: 9 });
+    if (k === r.extra) { const art = ORDER[r.art++ % 4]; r.segs.push({ m: art, from: k, x0: x - DL / 2 - .75, x1: NIE, y: (vor + m) / 2, t0: NIE, t1: NIE }); r.extra += 7 + floor(hash(r.n, k + 60) * 3); }
+    else if (k) for (const q of hash(r.n, k + 320) < .5 ? [.5] : [.36, .64]) r.items.push({ x: x - DL + DL * q, y: lerp(vor, m, q), t: NIE });
+  }
+}
+/** Ein Rechenschritt von 1/60 s */
+export function schritt(r, druck) {
+  const { tau } = r; r.X.push(r.x); r.Y.push(r.y); r.W.push(r.v); r.F.push(r.flap); r.rate.push(1); r.end++;
+  bauen(r); r.flap += DT; r.tau += DT; if (r.tot) return;
+  if (tau < .35) { r.y = FLOAT + .13 * sin(PI * tau / .35); if (tau + DT >= .35) { r.v = -7; r.flap = 0; } return; }
+  const s = modus(r), art = s?.m || '', soll = art ? MODES[art][2] : 1, tempo = V + .75 * min(1, r.k / 50); r.z += (soll - r.z) * .09; if (art === 'gross' || art === 'rakete') r.schutz = tau + .9;
+  r.schub = (r.schub || 0) + ((art === 'rakete' ? 1.15 : 0) - (r.schub || 0)) * .07; r.x += tempo * (ease((tau - .35) / .9) + r.schub) * DT;
+  if (art === 'rakete') { const o = r.obs.find((q) => q.x > r.x - .7); r.v += (34 * (o.aim - r.y) - 11 * r.v) * DT; } // fliegt von selbst durch die Lücken
+  else { r.v = min(6.5, r.v + 13 * DT); if (druck) { r.v = -4.4; r.flap = 0; } }
+  r.y += r.v * DT; if (r.y < .25) { r.y = .25; r.v = max(0, r.v); }
+  const rx = .36 * r.z, ry = .33 * r.z, mitte = r.y + .04;
+  for (const it of r.items) if (it.t === NIE && abs(it.x - r.x - .1) < .42 + rx && abs(it.y - r.y) < .42 + ry) { it.t = r.tau; r.ev.push({ t: r.tau, e: 'roll', x: it.x, y: it.y, k: round(it.x * 7) }); gibt(r, 5); }
+  for (const q of r.segs) if (q.t0 === NIE && abs(q.x0 + .75 - r.x) < .5 + rx && abs(q.y - r.y) < .55 + ry) { if (s) s.t1 = r.tau; q.t0 = r.tau; q.t1 = r.tau + DAUER[q.m]; q.x0 = r.x; r.ev.push({ t: r.tau, e: 'pow', x: r.x + .4, y: r.y, m: q.m, k: q.from }); }
+  for (const q of r.segs) if (q.t1 <= r.tau && q.x1 === NIE) q.x1 = r.x;
+  for (const o of r.obs) {
+    if (o.x < r.x - 3 || o.hit || o.fertig) continue; const d = o.x - r.x;
+    if (art === 'gross' && d < 1.75 && d > -1) { o.hit = r.tau; r.ev.push({ t: r.tau, e: 'smash', x: o.x, y: o.T, k: o.k }); gibt(r, 25); continue; }
+    if (abs(d) < .5 + rx) { const luft = min(o.T - mitte - ry, mitte - ry - o.G); o.eng = min(o.eng, luft); if (luft < -.04 && tau > r.schutz) { o.crash = true; return aus(r, false); } }
+    if (d < -.5 - rx) { o.fertig = true; gibt(r, art === 'schwarm' ? 60 : 10); if (o.eng < .13 && art !== 'rakete' && tau > r.schutz) { r.ev.push({ t: r.tau, e: 'near', x: o.x + .1, y: r.y, k: o.k, top: r.y < o.aim }); gibt(r, 20); } }
+  }
+  if (r.y > SEA - .22) { if (r.schutz > tau) { r.v = -5; r.y = SEA - .23; } else aus(r, true); }
+}
+function aus(r, nass) {
+  r.tot = r.tau; r.nass = nass; r.xc = r.x; r.yc = r.y; r.tc = nass ? r.tau - 2.755 : r.tau; r.hoch = r.total > r.best; const s = modus(r); if (s) s.t1 = r.tau;
+  if (r.hoch) try { localStorage.setItem(BEST, r.total); } catch { /* dann eben ohne Rekord */ }
+}
+/** Einmal je Bild: Eingabe holen, weiterrechnen. Liefert die gespielte Runde oder null (dann läuft der Film). */
+function mitspielen(t) {
+  if (t === zuletzt) return live; const dt = clamp(t - zuletzt, 0, .1); zuletzt = t;
+  const weg = pad.abbruch(), druck = pad.gedrueckt();
+  if (live && (weg || (live.tot && live.tau - live.tot > 14))) live = null;
+  if (druck && !weg && (!live || (live.tot && live.tau - live.tot > 1.1))) { live = neueRunde(1000 + floor(Math.random() * 1e6)); return live; }
+  if (live) { live.rest += dt; let d = druck; while (live.rest >= DT) { live.rest -= DT; schritt(live, d); d = false; } }
+  return live;
 }
 
 /* ---------- Grafik, alles in Möweneinheiten ---------- */
@@ -223,15 +287,15 @@ function draw(ctx, w, h, t, [a, b], st) {
   LW = max(.05, 1 / u); const xl = -gx, xr = wu - gx, yt = -oy, yb = hu - oy;
   const size0 = `${w}/${h}/${b}`; if (st.size !== size0) { st.size = size0; st.cache = new Map(); } cache = st.cache; U = u * g.getTransform().a;
   const R_ = st.runs || (st.runs = new Map()), run = (n) => { if (!R_.has(n)) R_.set(n, play(n)); return R_.get(n); };
-  const n = floor(t / R), tau = t - n * R, me = run(n), prev = run(n - 1), nxt = run(n + 1);
-  if (R_.size > 24) for (const q of R_.keys()) if (q < floor(n / SET) * SET - 1) R_.delete(q);
-  for (let i = floor(n / SET) * SET; i < n; i++) if (!R_.has(i)) { run(i); break; } // eine Vorrunde je Bild
-  const isBest = (q) => { for (let i = floor(q.n / SET) * SET; i < q.n; i++) if (run(i).total >= q.total) return false; return true; };
+  const lv = mitspielen(t), n = lv ? lv.n % 60 : floor(t / R), tau = lv ? lv.tau : t - n * R, me = lv || run(n), prev = lv ? null : run(n - 1), nxt = lv ? null : run(n + 1);
+  if (R_.size > 24) for (const q of R_.keys()) if (q < floor(t / R / SET) * SET - 1) R_.delete(q);
+  if (!lv) for (let i = floor(n / SET) * SET; i < n; i++) if (!R_.has(i)) { run(i); break; } // eine Vorrunde je Bild
+  const isBest = (q) => { if (q.live) return q.hoch; for (let i = floor(q.n / SET) * SET; i < q.n; i++) if (run(i).total >= q.total) return false; return true; };
 
   // Lage der Möwe
   const fi = min(me.end, tau / DT), i0 = floor(fi), i1 = min(me.end, i0 + 1), fr = fi - i0, q = tau - me.tc, dead = q >= 0;
   let cam = lerp(me.X[i0], me.X[i1], fr), y = lerp(me.Y[i0], me.Y[i1], fr), v = lerp(me.W[i0], me.W[i1], fr), f = me.F[i0] + fr * DT * me.rate[i0], size = me.size(cam), slow = 1 - (me.rate[i0] - .4) / .6;
-  const bg = n * LB + cam / me.xc * LB, bob = .06 * sin(t * 2.6);
+  const bg = lv ? n * LB + cam : n * LB + cam / me.xc * LB, bob = .06 * sin(t * 2.6);
   let x = 0, rot = clamp(v * .1, -.42, .75), sx = 1 + .05 * clamp(v / 5, -1, 1), sy = 2 - sx, wing = wingAt(f), far = wing, panic = 0, dizzy = 0, mask = 0, mouth = 0, shake = 0;
   const near = me.ev.find((e) => e.e === 'near' && abs(tau - e.t) < 1), seg = me.segs.find((s) => tau >= s.t0 && tau < s.t1), last = me.obs[me.obs.length - 1];
   if (near) panic = 1 - ease((abs(tau - near.t) - .45) / .5); if (!dead && last.x - cam < 3) panic = ease((3 - last.x + cam) / .8);
@@ -294,7 +358,7 @@ function draw(ctx, w, h, t, [a, b], st) {
 
   /* ---------- Spielfeld ---------- */
   g.translate(-shake, 0);
-  const world = [[prev, -prev.xc, 1], [me, 0, 0], [nxt, me.xc, 0]];
+  const world = lv ? [[me, 0, 0]] : [[prev, -prev.xc, 1], [me, 0, 0], [nxt, me.xc, 0]];
   for (const [r, off, old] of world) for (const o of r.obs) {
     const X = o.x + off - cam; if (X < xl - 1.6 && !o.hit || X > xr + 1) continue;
     const id = (o.k * 3 + r.n) % 7, B = max(yb, 8.2), A = yt - .6, low = () => sprite(`l${r.n}/${o.k}`, -.72, o.T - .1, 1.44, B - o.T + .1, () => LOWER[o.lower](o.T, B, id)), top = () => sprite(`u${r.n}/${o.k}`, -.76, A, 1.52, o.G - A + .1, () => UPPER[o.upper](o.G, A, id));
@@ -330,7 +394,7 @@ function draw(ctx, w, h, t, [a, b], st) {
 
   // Schwarm: Klone fliegen dieselbe Bahn ein Stück versetzt
   const sw = seg && seg.m === 'schwarm' ? back((tau - seg.t0) / .8) * ease((seg.t1 - tau) / .8) : 0;
-  if (sw > .01) for (const [i, dx] of [2.9, 2.2, 1.5, -.75, -1.4].entries()) { const P = cam + dx * sw, d = .06, Y = me.path(P), vy = (me.path(P + d) - me.path(P - d)) / (2 * d) * V; at(P - cam, Y, clamp(vy * .1, -.42, .7), .56 * sw, .56 * sw, () => gull({ b: ['#ffd21f', '#19c8b0', '#8a5cff', '#ff8a1f', '#59d94c'][i], wing: vy < -.3 ? .8 * sin(t * 15 + i) : .6, lag: vy })); }
+  if (sw > .01) for (const [i, dx] of (lv ? [-.75, -1.4, -2.05, -2.7] : [2.9, 2.2, 1.5, -.75, -1.4]).entries()) { const P = cam + dx * sw, d = .06, Y = me.path(P), vy = (me.path(P + d) - me.path(P - d)) / (2 * d) * V; at(P - cam, Y, clamp(vy * .1, -.42, .7), .56 * sw, .56 * sw, () => gull({ b: ['#ffd21f', '#19c8b0', '#8a5cff', '#ff8a1f', '#59d94c'][i], wing: vy < -.3 ? .8 * sin(t * 15 + i) : .6, lag: vy })); }
 
   const pop = seg && tau - seg.t0 < .6 ? .16 * exp(-(tau - seg.t0) * 7) * sin((tau - seg.t0) * 26) : 0, wob = exp(-f * 7) * sin(f * 30);
   at(x + shake * .4, y, rot, size * (sx + pop), size * (sy - pop), () => gull({ b, wing: rk > .5 ? .35 + .08 * sin(t * 12) : wing, far: rk > .5 ? .35 : far, panic, mouth, fat, lag: clamp(v, -5, 5), mask, dizzy, rocket: rk, wobble: wob }));
@@ -351,7 +415,7 @@ function draw(ctx, w, h, t, [a, b], st) {
     if (q < .45) { g.globalAlpha = 1 - q / .45; for (let i = 0; i < 7; i++) { const p = PI * (.6 + i * .133), r1 = .8 + q * 3; line(WHITE, .1, .5 + cos(p) * r1, me.yc + sin(p) * r1, .5 + cos(p) * (r1 + .4), me.yc + sin(p) * (r1 + .4)); } g.globalAlpha = 1; }
     splash(q - 2.75, 0, 1.15); splash(q - 4.4, 0, .8);
     if (q > 2.9 && q < 4.7) for (let i = 0; i < 6; i++) { const p = (q * .9 + i / 6) % 1; g.strokeStyle = WHITE; g.lineWidth = .05; g.beginPath(); g.arc(.2 + .2 * sin(i * 3 + q * 4), y - .2 - p * max(.1, y - SEA), .05 + .06 * hash(i, 73), 0, TAU); g.stroke(); }
-  } else { splash(tau - .35, 0, .9); if (tau > 1.6 && tau < 2.8) { const A = tau - 1.6; at(.3 - A * 1.6, y * 0 + me.path(me.X[96]) - .3 - 2 * A + 5 * A * A, -A * 7, 1, 1, () => { g.beginPath(); g.roundRect(-.26, -.17, .52, .34, .13); g.strokeStyle = INK; g.lineWidth = .17; g.stroke(); g.strokeStyle = '#ffd21f'; g.lineWidth = .08; g.stroke(); }); } }
+  } else { splash(tau - .35, 0, .9); if (tau > 1.6 && tau < 2.8) { const A = tau - 1.6; at(.3 - A * 1.6, y * 0 + me.path(me.X[min(96, me.X.length - 1)]) - .3 - 2 * A + 5 * A * A, -A * 7, 1, 1, () => { g.beginPath(); g.roundRect(-.26, -.17, .52, .34, .13); g.strokeStyle = INK; g.lineWidth = .17; g.stroke(); g.strokeStyle = '#ffd21f'; g.lineWidth = .08; g.stroke(); }); } }
   sea(.3); g.fillStyle = css(blend(C[4], [255, 255, 255], .7)); g.beginPath(); crest(); for (let i = top_.length - 2; i >= 0; i -= 2) g.lineTo(top_[i], top_[i + 1] + .1); g.fill();
   g.restore();
 
@@ -361,10 +425,14 @@ function draw(ctx, w, h, t, [a, b], st) {
   for (const e of me.ev) { const A = tau - e.t; if (A < 0 || A > 1.7 || dead) continue; const z = back(A / .3) * (1 - ease((A - 1.35) / .3)); if (e.e === 'pow') say(MODES[e.m][0], wy, min(1.05, .72 + deep * .15), WHITE, z, -.03); if (e.e === 'near') say('KNAPP!', wy, .8, '#ffd21f', z, .04); }
   if (dead && q < 2) say('KLATSCH!', yt + (hu > 8.5 ? 2.55 : 2.1), 1.15, WHITE, back(q / .25) * (1 - ease((q - 1.6) / .3)), -.06);
   const board = (r, sc) => { const best = isBest(r); say(best ? 'REKORD!' : 'NOCHMAL!', yt + (hu > 8.5 ? 2.9 : 2.3) + .06 * sin(t * 2.4), 1.35, best ? '#ffd21f' : WHITE, sc, .03 * sin(t * 1.7)); };
-  if (dead && q > 2.9) board(me, back((q - 2.9) / .4)); else if (tau < 1.2) board(prev, 1 - ease((tau - .7) / .4));
-  let pts = 0, hop = 9; for (const [at_, p] of me.score) { if (at_ > tau) break; pts += p; hop = tau - at_; } if (tau < 1) pts += round(prev.total * (1 - ease(tau)));
+  if (dead && q > 2.9) board(me, back((q - 2.9) / .4)); else if (lv) say('LOS!', yt + (hu > 8.5 ? 2.9 : 2.3), 1.35, WHITE, back((tau - .3) / .3) * (1 - ease((tau - 1.2) / .3))); else if (tau < 1.2) board(prev, 1 - ease((tau - .7) / .4));
+  let pts = 0, hop = 9; for (const [at_, p] of me.score) { if (at_ > tau) break; pts += p; hop = tau - at_; } if (tau < 1 && prev) pts += round(prev.total * (1 - ease(tau)));
   const z = hop < .5 ? 1 + .16 * exp(-hop * 9) : 1; at(mid, yt + .82, 0, z, z, () => sprite('z' + pts, -2, -.85, 4, 1.7, () => { g.textAlign = 'center'; g.textBaseline = 'middle'; text(String(pts), 0, 0, 1.15, WHITE, .26); }));
+  // Aufforderung zum Mitspielen und Rekord
+  const knopf = pad.taste();
+  if (lv) { if (lv.best && tau > 1.5 && !lv.tot) sprite('r' + max(lv.best, lv.total), mid - 3, yt + 1.42, 6, .7, () => { g.textAlign = 'center'; g.textBaseline = 'middle'; text('REKORD ' + max(lv.best, lv.total), mid, yt + 1.75, .42, lv.total > lv.best ? '#ffd21f' : '#d5e6ff', .28); }); }
+  if (knopf && (!lv || (lv.tot && tau - lv.tot > 1.1))) say(knopf + (lv ? ' = NOCHMAL' : ' = MITSPIELEN'), yb - .5, .66, '#ffd21f', .95 + .05 * sin(t * 4));
   g.restore();
 }
 
-export default { flatter: { name: 'Flatter-Möwe', colors: ['#1fa8ff', '#ff2f6e'], draw } };
+export default { flatter: { name: 'Flatter-Möwe', spielbar: true, colors: ['#1fa8ff', '#ff2f6e'], draw } };

@@ -22,7 +22,7 @@ iframe { visibility: hidden; position: fixed; inset: 0; width: 100%; height: 100
 <body>
 <!-- Nur eine Hülle: Sie hält den Vollbildmodus, während sich die App darin bei Updates neu lädt. -->
 <p id="wait">Kachelwand lädt …</p>
-<iframe id="app" title="Kachelwand" allow="fullscreen; autoplay; encrypted-media; screen-wake-lock"></iframe>
+<iframe id="app" title="Kachelwand" allow="fullscreen; autoplay; encrypted-media; screen-wake-lock; gamepad"></iframe>
 <script>
 const app = document.getElementById('app'), wait = document.getElementById('wait');
 let tries = 0;
