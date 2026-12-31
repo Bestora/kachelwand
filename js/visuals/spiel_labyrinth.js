@@ -1,6 +1,8 @@
 // Krabben-Labyrinth: eine hungrige Krabbe futtert Kronkorken im Hafenbecken, vier Möwen haben etwas dagegen.
 // Jede Runde wird einmal aus hash() vorsimuliert (Gitter-KI) und danach nur noch abgespielt.
+// Spielt jemand mit, steuert er die Krabbe; die Möwen rechnet dieselbe Art Gitter-KI Takt für Takt.
 import { TAU, fill, mix, hash, rgb } from './kit.js';
+import { spielbar, DT } from '../spiel.js';
 
 const INK = '#0b0d1c', WHITE = '#ffffff', GOLD = '#ffd21f';
 const { sin, cos, abs, min, max, floor, round, PI, exp } = Math;
@@ -189,6 +191,179 @@ function build(st, k, D, now) {
   return R;
 }
 
+/* ---------- Gespielte Runde ---------- */
+// Gleiche Takte wie im Film: 20 je Sekunde, die Krabbe braucht STEP Takte je Feld.
+const TPS = 20, WELLE = 2.4, FLUG = 26, SCHUTZ = 56, ECKE = .32;
+const WEG = { links: [-1, 0], rechts: [1, 0], hoch: [0, -1], runter: [0, 1] }, TASTEN = Object.keys(WEG);
+const RAUS = [[50, 150, 270, 400], [30, 80, 140, 210]]; // wann die Möwen loswatscheln (erstes Becken, weitere)
+let FORM = { nc: 9, nr: 4 };                            // Beckenform der Fläche, auf der gespielt wird
+const form = (w, h) => { const D = dims(w, h); return { nc: min(D.nc, 13), nr: min(D.nr, 9) }; };
+
+function becken(r, b) {
+  const { nc, nr } = r.form, k = floor(hash(r.n, 1) * 200) * 5 + b, M = maze(k, nc, nr), raus = RAUS[min(b, 1)];
+  const S = { eaten: new Float32Array(M.pel.length).fill(1e9), gulls: [], power: [], pops: [], pts: [], treats: [], falls: [], shield: [], boost: [], N: Infinity };
+  const C = { krabbe: true, n: M.start, to: M.start, dir: [0, 0], p: 0, ox: 0, oy: 0, flug: null };
+  S.crab = C;
+  S.gulls = GULL.map((q, i) => { const n = i ? M.nest : M.nest - nc, o = { i, n, from: n, to: n, t0: 0, t1: raus[i], raus: raus[i], dir: [0, 0], mode: 'n', scared: [], eyes: [], nap: false }; o.segs = o; return o; });
+  return { k, M, S, tau: 1 / TPS, left: M.pel.length, spawned: 0, chain: 0, power: -1, shield: 0, boost: -1, calm: 0, treat: null };
+}
+
+export function neueRunde(n, f = FORM) {
+  const r = { n, form: f, tau: 0, tot: 0, total: 0, best: 0, T: 0, b: 0, leben: 3, want: '', steht: 0, welle: 0, next: null, R: null, seed: floor(hash(n, 2) * 1e6) + 1 };
+  r.R = becken(r, 0); return r;
+}
+const rnd = (r) => (r.seed = (r.seed * 16807) % 2147483647) / 2147483647;
+const gibt = (r, v) => { r.total += v; };
+const wo = (M, o) => { const p = o.krabbe ? o.p : o.to === o.n ? 0 : clamp((o.at - o.t0) / (o.t1 - o.t0)); return [o.n % M.nc + o.dir[0] * p, floor(o.n / M.nc) + o.dir[1] * p]; };
+const ab = (nc, a, b) => { let dx = abs(((a[0] % nc) + nc) % nc - ((b[0] % nc) + nc) % nc); dx = min(dx, nc - dx); return dx + abs(a[1] - b[1]); };
+const nach = (M, n, d) => M.adj[n].find((e) => e[1] === d[0] && e[2] === d[1]);
+
+function friss(r, key) {
+  const Q = r.R, i = key < 0 ? -1 : Q.M.at[key], S = Q.S, T = r.T; if (i < 0 || S.eaten[i] < 1e8) return;
+  S.eaten[i] = T; Q.left--; const o = Q.M.pel[i]; gibt(r, o.big ? 50 : 10);
+  if (!o.big) return;
+  Q.chain = 0; const dauer = POWER * max(.3, 1 - .2 * r.b - r.tau * .002), last = S.power[S.power.length - 1];
+  if (last && last[1] > T) last[1] = T + dauer; else S.power.push([T, T + dauer]);
+  Q.power = T + dauer;
+  for (const g of S.gulls) if (g.mode !== 'eyes') { const l = g.scared[g.scared.length - 1]; if (g.mode === 'scared' && l) l[1] = Q.power; else g.scared.push([T, Q.power]); g.mode = 'scared'; }
+}
+
+/** Die Krabbe: gemerkte Richtung an der nächsten Kreuzung, Umkehren sofort */
+function krabbe(r, dT) {
+  const Q = r.R, M = Q.M, C = Q.S.crab, nc = M.nc, w = WEG[r.want];
+  C.ox *= .78; C.oy *= .78;
+  if (w && C.to !== C.n) {
+    if (w[0] === -C.dir[0] && w[1] === -C.dir[1]) { [C.n, C.to] = [C.to, C.n]; C.dir = [w[0], w[1]]; C.p = 1 - C.p; }
+    else if (C.p < ECKE && (w[0] !== C.dir[0] || w[1] !== C.dir[1])) { // gerade erst vorbei: trotzdem abbiegen
+      const e = nach(M, C.n, w);
+      if (e) { C.ox += (C.dir[0] - w[0]) * C.p; C.oy += (C.dir[1] - w[1]) * C.p; C.to = e[0]; C.dir = [w[0], w[1]]; }
+    }
+  }
+  let weg = dT / (r.T < Q.boost ? 5 : STEP), lief = false;
+  for (let i = 0; i < 3 && weg > 1e-9; i++) {
+    if (C.to === C.n) {
+      const e = (WEG[r.want] && nach(M, C.n, WEG[r.want])) || ((C.dir[0] || C.dir[1]) && nach(M, C.n, C.dir));
+      if (!e) { C.dir = [0, 0]; C.p = 0; break; }
+      C.to = e[0]; C.dir = [e[1], e[2]]; C.p = 0;
+    }
+    const s = min(weg, 1 - C.p); C.p += s; weg -= s; lief = true;
+    const q = abs(C.n - C.to), kante = q === 1 ? min(C.n, C.to) * 3 + 1 : q === nc ? min(C.n, C.to) * 3 + 2 : -1;
+    if (C.p >= .4 && C.p <= .9) friss(r, kante);
+    if (C.p >= .7) { friss(r, kante); friss(r, C.to * 3); }
+    if (C.p >= 1 - 1e-9) { C.n = C.to; C.p = 0; }
+  }
+  r.steht = lief ? 0 : r.steht + dT;
+}
+
+function lenke(r, o, T) {
+  const Q = r.R, { adj, dist, nest, nc, nr } = Q.M, C = Q.S.crab, ziel = C.to;
+  const beste = (l, f) => l.reduce((p, e) => (f(e) < f(p) ? e : p));
+  if (o.mode === 'eyes') {
+    if (o.n === nest) { o.mode = 'n'; o.eyes[o.eyes.length - 1][1] = T; return null; }
+    if (o.n === nest - nc) return [nest, 0, 1];
+    return beste(adj[o.n], (e) => dist[nest - nc][e[0]]);
+  }
+  if (o.n === nest) return [nest - nc, 0, -1];
+  if (r.tot) return o.n === r.fest ? null : beste(adj[o.n], (e) => dist[r.fest][e[0]]);
+  let opts = adj[o.n].filter((e) => e[0] !== o.from); if (!opts.length) opts = adj[o.n];
+  if (o.mode === 'scared') return beste(opts, (e) => -dist[ziel][e[0]] + (e[0] === C.n ? 5 : 0));
+  if (r.steht > 90) return beste(adj[o.n], (e) => dist[C.n][e[0]] + rnd(r) * .5); // Sitzende Krabbe: geradewegs hin
+  const ecke = [0, nc - 1, (nr - 1) * nc, nr * nc - 1][o.i];
+  if (T < Q.calm || T % 300 < 80 - min(60, r.tau * .6)) return beste(opts, (e) => dist[ecke][e[0]]);
+  if (rnd(r) < max(.04, .34 - r.tau * .004 - r.b * .08)) return opts[floor(rnd(r) * opts.length)];
+  let goal = ziel;
+  if (o.i === 0) for (let j = 0; j < 3; j++) { const e = nach(Q.M, goal, C.dir); if (e) goal = e[0]; }
+  if (o.i === 3 && dist[o.n][ziel] > 4 && rnd(r) < .4) return opts[floor(rnd(r) * opts.length)];
+  return beste(opts, (e) => dist[goal][e[0]] + (e[0] === goal ? -.5 : 0));
+}
+
+function moewen(r) {
+  const Q = r.R, M = Q.M, S = Q.S, T = r.T;
+  // Takte je Feld: anfangs gemächlich, mit Becken und Zeit flotter, nach gut einer Minute deutlich
+  const f = clamp(1.6 - .14 * r.b - .005 * r.tau - max(0, r.tau - 70) * .012, .55, 1.6);
+  for (const o of S.gulls) {
+    o.at = T; o.nap = !o.i && T < o.raus && !r.tot; // die erste döst noch: harmlos
+    if (T < o.t1) continue;
+    const prev = o.n; o.n = o.to; o.from = prev; const e = lenke(r, o, T); o.t0 = o.t1 > T - 1 ? o.t1 : T;
+    if (!e) { o.t1 = T + (r.tot ? 4 : 14); o.to = o.n; o.dir = [0, 0]; continue; }
+    if (o.i === 1 && o.mode === 'n' && !r.tot && r.steht < 90 && o.n !== M.nest && o.dir[0] + o.dir[1] && rnd(r) < .08) { o.t1 = o.t0 + 34; o.to = o.n; o.dir = [0, 0]; o.nap = true; o.schlaf = o.t1; continue; }
+    const v = r.tot ? 4 : o.mode === 'eyes' ? 3.5 : o.mode === 'scared' ? 15 * max(.8, f) : GULL[o.i].v * f;
+    o.dir = [e[1], e[2]]; o.to = e[0]; o.t1 = o.t0 + v;
+  }
+  for (const o of S.gulls) if (o.schlaf > T && o.to === o.n) o.nap = true;
+}
+
+function treffer(r) {
+  const Q = r.R, M = Q.M, S = Q.S, C = S.crab, T = r.T, hier = wo(M, C);
+  for (const o of S.gulls) {
+    if (o.mode === 'eyes' || o.n === M.nest && o.to === M.nest || !o.i && T < o.raus && o.mode !== 'scared') continue;
+    const dort = wo(M, o), d = ab(M.nc, hier, dort);
+    if (o.mode === 'scared') {
+      if (d > .8) continue;
+      o.mode = 'eyes'; const s = o.scared[o.scared.length - 1]; s[1] = min(s[1], T); o.eyes.push([T, 1e9, dort[0], dort[1]]);
+      const v = 100 * ++Q.chain; gibt(r, v); S.pops.push([T, dort[0], dort[1], String(v), '#ffffff']);
+      // ab jetzt eilig weiter zum nächsten Feld
+      if (o.to !== o.n) { const p = clamp((T - o.t0) / (o.t1 - o.t0)), rest = max(1, (1 - p) * 3.5); o.t1 = T + rest * 1; o.t0 = o.t1 - rest / max(.05, 1 - p); }
+      o.nap = false; o.schlaf = 0;
+    } else if (d < .42 && T >= Q.shield) {
+      r.leben--; r.want = ''; Q.calm = T + 90; Q.boost = -1; Q.shield = T + FLUG + SCHUTZ; S.shield.push([T + FLUG, Q.shield]);
+      S.falls.push([T, hier[0], hier[1], o.i]);
+      let n = M.start;
+      if (!r.leben) { r.tot = r.tau; const y = min(M.nr - 2, floor(M.nr * .55)); n = r.fest = y * M.nc + (M.nc >> 1); if (n === M.nest) n = r.fest = n + M.nc; for (const q of S.gulls) if (q.mode === 'scared') q.mode = 'n'; }
+      C.flug = { t0: T, t1: T + FLUG, x0: ((hier[0] + .5) % M.nc + M.nc) % M.nc - .5, y0: hier[1], x1: n % M.nc, y1: floor(n / M.nc), fly: 1 };
+      C.n = C.to = n; C.p = 0; C.dir = [0, 0]; C.ox = C.oy = 0; r.steht = 0;
+      return;
+    }
+  }
+}
+
+export function schritt(r, ein = {}) {
+  r.tau += DT;
+  const dT = TPS * DT; r.T += dT;
+  if (r.tot) { moewen(r); return; }
+  if (ein.richtung) r.want = ein.richtung;
+  else if (!ein[r.want]) r.want = TASTEN.find((k) => ein[k]) || r.want;
+  if (r.welle) { // Welle: nächstes Becken
+    if (r.tau - r.welle >= WELLE) { r.R = r.next; r.next = null; r.welle = 0; r.b++; r.T = 0; r.steht = 0; }
+    return;
+  }
+  const Q = r.R, M = Q.M, S = Q.S, C = S.crab, T = r.T;
+  if (Q.power > 0 && Q.power <= T) { Q.power = -1; for (const o of S.gulls) if (o.mode === 'scared') o.mode = 'n'; }
+  if (Q.treat && Q.treat.t1 <= T) Q.treat = null;
+  if (C.flug && T >= C.flug.t1) C.flug = null;
+  if (!C.flug) krabbe(r, dT);
+  const total = M.pel.length, t = Q.treat;
+  if (t && !C.flug && ab(M.nc, wo(M, C), [t.x, t.y]) < .45) { t.t1 = T; t.got = true; gibt(r, 300); S.pops.push([T, t.x, t.y, '300', '#7dffb0']); if (t.kind === 2) { Q.boost = T + 70; S.boost.push([T, Q.boost]); } Q.treat = null; }
+  if (!Q.treat && Q.spawned < 3 && Q.left < total * [.78, .5, .24][Q.spawned]) {
+    const frei = []; for (let i = 0; i < M.n; i++) if (i !== M.nest && M.dist[C.to][i] > 2 && M.dist[C.to][i] < 7) frei.push(i);
+    if (frei.length) { const n = frei[floor(rnd(r) * frei.length)]; Q.treat = { n, x: n % M.nc, y: floor(n / M.nc), t0: T, t1: T + 200, kind: (Q.k + Q.spawned) % 3 }; S.treats.push(Q.treat); }
+    Q.spawned++;
+  }
+  if (!Q.left) { // Becken leer gefuttert
+    r.welle = r.tau; r.want = ''; gibt(r, 1000); r.next = becken(r, r.b + 1);
+    const [x, y] = wo(M, C); S.pops.push([T, x, y, '+1000', GOLD]);
+    return;
+  }
+  moewen(r);
+  if (!C.flug) treffer(r);
+}
+
+/** Lage einer Figur der gespielten Runde, in der Form, die der Film aus seinen Strecken holt */
+function lage(r, o, T) {
+  const M = r.R.M;
+  if (o.krabbe) {
+    const [x, y] = wo(M, o), w = WEG[r.want];
+    if (o.flug && T < o.flug.t1) return { x: o.flug.x1, y: o.flug.y1, f: 0, s: o.flug, dx: 0, dy: 0 };
+    const steht = o.to === o.n, d = steht && w && !r.tot ? w : o.dir;
+    return { x: x + o.ox, y: y + o.oy, f: steht ? 0 : o.p, s: {}, dx: d[0], dy: d[1] };
+  }
+  let [x, y] = wo(M, o); const da = r.tot && o.n === r.fest && o.to === o.n;
+  if (da) { x += [-.82, .82, -.58, .58][o.i]; y += [.08, .08, -.46, -.46][o.i]; }
+  return { x, y, s: o, dx: da ? [1, -1, .5, -.5][o.i] : o.dir[0], dy: da ? (o.i > 1 ? 1 : 0) : o.dir[1] };
+}
+
+export const spiel = spielbar({ name: 'labyrinth', tasten: 'kreuz', knopf: 'Futtern', neu: neueRunde, schritt });
+
 /* ---------- Zeichnen ---------- */
 function hue(hex, off, dl = 0) {
   const [r, g, b] = rgb(hex).map((v) => v / 255), M = max(r, g, b), m = min(r, g, b), d = M - m, l = (M + m) / 2;
@@ -365,17 +540,22 @@ function treatShape(g, kind) {
   }
 }
 
-function draw(g, w, h, t, [a, b], st) {
-  const id = w + 'x' + h + a;
+function draw(g, w, h, t, [a, b], st, item) {
+  if (item?.mit) FORM = form(w, h);
+  const lv = spiel.mitspielen(t, item);
+  const F = lv ? { nc: lv.form.nc, nr: lv.form.nr, hud: dims(w, h).hud } : null;
+  if (lv) st = st.spiel || (st.spiel = {});
+  const id = w + 'x' + h + a + (F ? ',' + F.nc + ',' + F.nr : '');
   if (st.id !== id) {
-    const D = dims(w, h), wid = min(w / D.nc, (h - D.hud) / D.nr), W = wid * .24, lw = max(1, wid * .035), ox = W / 2 + lw, oy = W / 2 + lw;
+    const D = F || dims(w, h), wid = min(w / D.nc, (h - D.hud) / D.nr), W = wid * .24, lw = max(1, wid * .035), ox = W / 2 + lw, oy = W / 2 + lw;
     const px = (w - 2 * ox) / D.nc, py = (h - D.hud - 2 * oy - W * .3) / D.nr, p = min(px, py);
     Object.assign(st, { id, a, w, h, D, W, lw, px, py, p, rounds: new Map(), birds: new Map(), anker: null, gx: (x) => ox + (x + .5) * px, gy: (y) => D.hud + oy + W * .1 + (y + .5) * py, caps: [capSprite(p, GOLD, '#fff3a8'), capSprite(p, WHITE, '#b9d4ff')] });
   }
   const { D, p, px, py, gx, gy, lw } = st, { nc, nr, hud, dur } = D;
-  const k = floor(t / dur), sec = t - k * dur, R = build(st, k, D, true), S = R.S, T = sec / R.tau, N = S.N, u = clamp((sec - dur + TR) / TR);
-  for (const q of st.rounds.keys()) if (q < k || q > k + 1) st.rounds.delete(q);
-  const next = u > 0 ? build(st, k + 1, D, true) : sec > 2 ? (st.rounds.get(k + 1)?.layer || (st.rounds.get(k + 1)?.done ? build(st, k + 1, D, true) : build(st, k + 1, D, false)), null) : null;
+  const k = lv ? lv.b : floor(t / dur), sec = t - k * dur, R = lv ? lv.R : build(st, k, D, true), S = R.S, T = lv ? lv.T : sec / R.tau, N = S.N, u = lv ? (lv.welle ? clamp((lv.tau - lv.welle) / WELLE) : 0) : clamp((sec - dur + TR) / TR);
+  if (!lv) for (const q of st.rounds.keys()) if (q < k || q > k + 1) st.rounds.delete(q);
+  const next = lv ? lv.next : u > 0 ? build(st, k + 1, D, true) : sec > 2 ? (st.rounds.get(k + 1)?.layer || (st.rounds.get(k + 1)?.done ? build(st, k + 1, D, true) : build(st, k + 1, D, false)), null) : null;
+  if (lv) for (const Q of [R, next]) if (Q && Q.lid !== st.id) { Q.layer = paint(st, Q, D); Q.lid = st.id; }
   const at = (x, y, s, rot = 0) => { g.save(); g.translate(x, y); g.rotate(rot); g.scale(p * s, p * s); };
   g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip(); g.lineJoin = g.lineCap = 'round';
   // Wackler bei Treffern
@@ -400,6 +580,7 @@ function draw(g, w, h, t, [a, b], st) {
     g.restore(); g.fillStyle = world(a, Q.k, -.12); g.fillRect(0, 0, w, hud); g.fillStyle = INK; g.fillRect(0, hud - lw, w, lw);
   };
   scene(R, T, R.tau);
+  if (lv?.tot) { g.fillStyle = `rgba(6,10,40,${.4 * ease((lv.tau - lv.tot - .5) / .8)})`; g.fillRect(0, hud, w, h - hud); } // Schlussbild: Becken dunkel, Figuren hell
 
   // Welle, die das nächste Becken mitbringt
   const front = lerp(-h * .24, h * 1.25, ease((u - .1) / .88) * .5 + clamp((u - .1) / .88) * .5), amp = min(p * .3, h * .05), wave = (x, o = 0) => front + o + sin(x / p * 1.5 + t * 2.4) * amp + sin(x / p * .7 - t * 1.7) * amp * .7;
@@ -412,7 +593,7 @@ function draw(g, w, h, t, [a, b], st) {
   }
 
   // Figuren: Ecken leicht gerundet, im Tunnel doppelt gezeichnet
-  const glide = (segs, T) => { const A = place(segs, T - 1.1), B = place(segs, T + 1.1); if (B.s.fly && !A.s.fly) return { ...A }; let dx = B.x - A.x; if (dx > nc / 2) dx -= nc; if (dx < -nc / 2) dx += nc; return { x: A.x + dx / 2, y: (A.y + B.y) / 2, f: B.f, s: B.s, dx: clamp(dx * 4, -1, 1), dy: clamp((B.y - A.y) * 4, -1, 1) }; };
+  const glide = (segs, T) => { if (lv) return lage(lv, segs, lv.T); const A = place(segs, T - 1.1), B = place(segs, T + 1.1); if (B.s.fly && !A.s.fly) return { ...A }; let dx = B.x - A.x; if (dx > nc / 2) dx -= nc; if (dx < -nc / 2) dx += nc; return { x: A.x + dx / 2, y: (A.y + B.y) / 2, f: B.f, s: B.s, dx: clamp(dx * 4, -1, 1), dy: clamp((B.y - A.y) * 4, -1, 1) }; };
   const both = (x, y, fn) => { fn(gx(x), gy(y)); if (x > nc - 1) fn(gx(x - nc), gy(y)); else if (x < 0) fn(gx(x + nc), gy(y)); };
   const shadow = (X, Y, r) => { g.fillStyle = 'rgba(6,10,40,.3)'; g.beginPath(); g.ellipse(X, Y, r, r * .32, 0, 0, TAU); g.fill(); };
   g.save(); g.translate(shx, shy);
@@ -441,13 +622,14 @@ function draw(g, w, h, t, [a, b], st) {
   let c = glide(S.crab, Te), pow = 0; for (const [s0, s1] of S.power) if (T >= s0 && T < s1) { const q = (T - s0) * R.tau; pow = min(1, q / .45) * (1 + .3 * sin(min(1, q / .9) * TAU) * exp(-q * 2)) * ease((s1 - T) * R.tau / 1.1) * home; }
   let x = c.x, y = c.y, size = 1.18 * (1 + .62 * pow), rot = (c.dx || 0) * .1, m = sin(PI * ((c.f * 2) % 1)) * (.75 + .25 * pow), lift = 0, dizzy = false, cheer = 0, ride = 0, run = 1;
   if (c.s.fly && T < c.s.t1) { // Purzelbaum zurück zum Start
-    const f = clamp((T - c.s.t0) / 36), e = ease(f * 1.12), hop = f < .8 ? sin(PI * f / .8) : .22 * sin(PI * (f - .8) / .2);
+    const f = clamp((T - c.s.t0) / (c.s.t1 - c.s.t0)), e = ease(f * 1.12), hop = f < .8 ? sin(PI * f / .8) : .22 * sin(PI * (f - .8) / .2);
     x = lerp(c.s.x0, c.s.x1, e); y = lerp(c.s.y0, c.s.y1, e); lift = hop * 1.15; rot = ease(f / .82) * TAU * 2; dizzy = f < .93; m = .8 * (1 - f); size *= 1 + hop * .35; run = 2; c.dx = c.dy = 0;
   }
   if (u > 0) { // Sieg: hüpfen, dann auf der Welle zum neuen Start surfen
     const y0 = c.y, x0 = ((c.x + .5) % nc + nc) % nc - .5, y1 = nr - 1, yf = (wave(gx(x)) - gy(0)) / py - .1; x = lerp(x0, nc >> 1, ease((u - .12) / .72)); y = clamp((wave(gx(x)) - gy(0)) / py - .1, y0, y1);
     ride = clamp((yf - y0 + .5) * 2) * clamp((y1 + .75 - yf) * 1.6) * ease(u * 6); cheer = 1 - ease((u - .9) * 10); lift = (1 - ride) * abs(sin(t * 6.5)) * .3 * cheer * clamp(u * 12) + ride * .22; rot = ride * sin(t * 3.4) * .22; size = lerp(size, 1.45, ride); m = lerp(m, .75, cheer); c = { dx: 0, dy: 0 };
   }
+  if (lv?.tot && !(c.s.fly && T < c.s.t1)) { dizzy = true; rot = sin(t * 2.2) * .16; m = .3 + .12 * sin(t * 3); }
   const guard = S.shield.reduce((v, [s0, s1]) => max(v, T >= s0 && T < s1 ? min(1, (T - s0) * R.tau / .3) * ease((s1 - T) * R.tau / .5) : 0), 0) * home;
   const turbo = S.boost.reduce((v, [s0, s1]) => max(v, T >= s0 && T < s1 ? min((T - s0) * R.tau / .2, (s1 - T) * R.tau / .4, 1) : 0), 0) * home;
   both(x, y, (X, Y) => {
@@ -461,6 +643,12 @@ function draw(g, w, h, t, [a, b], st) {
     if (guard > .02) { at(X, Y + p * .1, guard * 1.05); for (const [q, l] of [[INK, .2], [WHITE, .12]]) { g.strokeStyle = q; g.lineWidth = l; g.beginPath(); g.ellipse(0, 0, .46, .27, 0, 0, TAU); g.stroke(); } g.strokeStyle = '#ff3b3b'; g.lineCap = 'butt'; for (let i = 0; i < 4; i++) { g.beginPath(); g.ellipse(0, 0, .46, .27, 0, i * PI / 2 + .2 + t, i * PI / 2 + .85 + t); g.stroke(); } g.restore(); }
     if (dizzy) for (let i = 0; i < 4; i++) { const A = t * 5 + i * PI / 2; at(X + cos(A) * p * .5, Y - lift * p - p * .5 + sin(A) * p * .15, .13, A); g.fillStyle = GOLD; g.strokeStyle = INK; g.lineWidth = .3; g.beginPath(); for (let j = 0; j < 10; j++) { const r = j % 2 ? .45 : 1; g.lineTo(cos(j / 10 * TAU) * r, sin(j / 10 * TAU) * r); } g.closePath(); g.stroke(); g.fill(); g.restore(); }
   });
+  if (lv && !lv.tot && !u) { // gemerkte Richtung, am Anfang: das bist du
+    const pfeil = (X, Y, d, s, col) => { at(X, Y, s, Math.atan2(d[1], d[0])); g.beginPath(); g.moveTo(.5, 0); g.lineTo(-.25, -.5); g.lineTo(-.05, 0); g.lineTo(-.25, .5); g.closePath(); g.strokeStyle = INK; g.lineWidth = .28; g.stroke(); g.fillStyle = col; g.fill(); g.restore(); };
+    const w0 = WEG[lv.want], X = gx(x), Y = gy(y);
+    if (w0 && (w0[0] !== c.dx || w0[1] !== c.dy)) pfeil(X + w0[0] * p * .68, Y + w0[1] * p * .62, w0, .24, GOLD);
+    if (!lv.b && lv.tau < 5 && !lv.want) for (const e of R.M.adj[S.crab.n]) { const d = [e[1], e[2]], q = .72 + .07 * sin(t * 7); pfeil(X + d[0] * p * q, Y + d[1] * p * q, d, .3, WHITE); }
+  }
   // Krümel, Federn, Punkte
   g.fillStyle = '#fff3a8'; R.M.pel.forEach((o, i) => { const q = (T - S.eaten[i]) * R.tau; if (q < 0 || q > .4) return; g.beginPath(); for (let j = 0; j < (o.big ? 12 : 5); j++) { const A = hash(i, j) * TAU, d = p * (o.big ? 1.3 : .5) * (1 - (1 - q / .4) ** 2), r = p * .055 * (1 - q / .4), X = gx(o.x) + cos(A) * d, Y = gy(o.y) + sin(A) * d; g.moveTo(X + r, Y); g.arc(X, Y, r, 0, TAU); } g.fill(); });
   for (const o of S.gulls) for (const e of o.eyes) { const q = (T - e[0]) * R.tau / 1.6; if (q < 0 || q > 1) continue; for (let j = 0; j < 8; j++) { const A = j / 8 * TAU + hash(o.i, j), d = (1 - (1 - min(1, q * 2.2)) ** 3) * (.6 + .5 * hash(j, 4)); feather(g, gx(e[2]) + (cos(A) * d + sin(q * 9 + j) * .1) * p, gy(e[3]) + (sin(A) * d * .8 + q * q * .7) * p, A + sin(q * 8 + j), p * .3 * min(1, (1 - q) * 3), j % 3 ? WHITE : GULL[o.i].c); } }
@@ -469,6 +657,7 @@ function draw(g, w, h, t, [a, b], st) {
   g.restore();
 
   // Kopfzeile: Fortschritt links, Punkte rechts
+  if (lv) { kopf(g, st, lv, t, b); g.restore(); return; }
   const sum = (T) => { let v = 0; for (const e of S.pts) { if (e[0] > T) break; v = e[1]; } return v; };
   let pts = 0; for (let i = 0; i < 8; i++) pts += sum(T - i * .06 / R.tau) / 8;
   const val = floor(k * BASE + lerp(pts, BASE, ease((u - .05) / .85))), txt = String(val).padStart(7, '0'), fs = min(hud * .68, w * .135), pad = hud * .28;
@@ -479,4 +668,40 @@ function draw(g, w, h, t, [a, b], st) {
   g.restore();
 }
 
-export default { labyrinth: { name: 'Krabben-Labyrinth', colors: ['#1668e0', '#ff4328'], draw } };
+/** Kopfzeile, Hinweise und Schlussbild der gespielten Runde */
+function kopf(g, st, r, t, col) {
+  const { w, h, p, lw, D: { hud } } = st, FONT = '"DIN Alternate", "Avenir Next", system-ui, sans-serif';
+  const at = (x, y, s, rot = 0) => { g.save(); g.translate(x, y); g.rotate(rot); g.scale(s, s); };
+  const say = (txt, x, y, size, c, z = 1) => {
+    if (z <= .01) return; g.font = `800 ${size}px ${FONT}`; const f = min(1, w * .94 / g.measureText(txt).width) * size * z;
+    g.font = `800 ${f}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = f * .24; g.strokeStyle = INK; g.strokeText(txt, x, y); g.fillStyle = c; g.fillText(txt, x, y);
+  };
+  const pop = (q) => { q = clamp(q) - 1; return 1 + 2.7 * q * q * q + 1.7 * q * q; };
+  const pad = hud * .2, ic = min(hud * .78, w * .085);
+  for (let i = 0; i < 3; i++) { // Leben
+    g.save(); g.globalAlpha = i < r.leben ? 1 : .25; at(pad + ic * (.55 + i * 1.05), hud * .58, ic * (i < r.leben ? 1 : .85)); crab(g, i < r.leben ? col : '#8a93b8', t + i, .25, 0, 0, { run: 0 }); g.restore(); g.restore();
+  }
+  const txt = String(r.total), fs = min(hud * .72, w * .12);
+  g.font = `700 ${fs}px ${FONT}`; g.textAlign = 'right'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = fs * .22; g.strokeStyle = INK; g.strokeText(txt, w - pad * 1.4, hud * .52); g.fillStyle = GOLD; g.fillText(txt, w - pad * 1.4, hud * .52);
+  const x0 = pad * 2 + ic * 3.3, bar = min(w * .4, w - x0 - fs * 3.6), bh = hud * .28, prog = r.welle ? 1 : 1 - r.R.left / r.R.M.pel.length;
+  if (bar > hud) { g.fillStyle = INK; g.beginPath(); g.roundRect(x0 - lw, hud * .5 - bh / 2 - lw, bar + lw * 2, bh + lw * 2, bh); g.fill(); g.fillStyle = '#5a6fae'; g.beginPath(); g.roundRect(x0, hud * .5 - bh / 2, bar, bh, bh / 2); g.fill(); g.fillStyle = GOLD; g.beginPath(); g.roundRect(x0, hud * .5 - bh / 2, max(bh, bar * prog), bh, bh / 2); g.fill(); g.drawImage(st.caps[0], x0 + max(bh / 2, bar * prog) - hud * .26, hud * .24, hud * .52, hud * .52); }
+
+  const mid = w / 2, fh = h - hud, gr = min(fh * .11, w * .075);
+  if (!r.tot) {
+    const pw = r.R.S.power[r.R.S.power.length - 1], q = pw ? (r.T - pw[0]) / TPS : 9;
+    if (!r.b && r.tau < 4.5 && q >= 1.6) { const z = pop(r.tau / .35) * (1 - ease((r.tau - 4.1) / .4)); say('FRISS ALLE KRONKORKEN!', mid, hud + fh * .13, gr, GOLD, z); say('Weich den Möwen aus', mid, hud + fh * .13 + gr * 1.05, gr * .7, WHITE, z); }
+    if (q < 1.6 && !r.welle) say('RIESENKRABBE! FRISS SIE!', mid, hud + fh * .13, gr, '#7dffb0', pop(q / .3) * (1 - ease((q - 1.3) / .3)));
+    const f = r.R.S.falls[r.R.S.falls.length - 1], qf = f ? (r.T - f[0]) / TPS : 9;
+    if (qf < 1.5) say(r.leben > 1 ? 'AUTSCH! NOCH ' + r.leben : 'AUTSCH! LETZTE KRABBE', mid, hud + fh * .13, gr, WHITE, pop(qf / .3) * (1 - ease((qf - 1.2) / .3)));
+    if (r.welle) say('BECKEN LEER!', mid, hud + fh * .3, gr * 1.4, GOLD, pop((r.tau - r.welle) / .35) * (1 - ease((r.tau - r.welle - 1.7) / .4)));
+    return;
+  }
+  const q = r.tau - r.tot;
+  const gross = min(fh * .2, w * .2);
+  say('MÖWEN-MAHLZEIT!', mid, hud + fh * .12, gr * 1.15, WHITE, pop((q - .7) / .45));
+  say(String(r.total), mid, hud + fh * .29 + sin(t * 2.2) * p * .02, gross, GOLD, pop((q - 1.1) / .45));
+  if (r.hoch) say('REKORD!', mid, hud + fh * .43, gr * 1.2, sin(t * 7) > 0 ? GOLD : WHITE, pop((q - 1.6) / .4) * (1 + .05 * sin(t * 5)));
+  else if (r.best) say('Rekord ' + r.best, mid, hud + fh * .42, gr * .65, '#d5e6ff', pop((q - 1.6) / .4));
+}
+
+export default { labyrinth: { name: 'Krabben-Labyrinth', spiel, colors: ['#1668e0', '#ff4328'], draw } };
