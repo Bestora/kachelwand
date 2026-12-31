@@ -1,6 +1,8 @@
 // Möwen-Masse: ein Schwarm stürmt über die Mole durch Rechentore und futtert am Ende jeder Runde einen Gegner weg.
 // Jede Runde dauert gleich lang und wird aus hash() vorberechnet, die Lage folgt dann direkt aus t.
+// Mitspielen: links/rechts lenkt den Schwarm durchs Tor. Jeder Abschnitt ist eine solche Runde, nur schneller und mit echtem Gegner.
 import { TAU, fill, mix, hash } from './kit.js';
+import { spielbar, DT } from '../spiel.js';
 import { kalkgrund } from './kalkgrund.js';
 
 const INK = '#0b0d1c', WHITE = '#ffffff', GOOD = '#8cf03c', BAD = '#ff2e74';
@@ -43,6 +45,72 @@ function plan(r) {
   }
   return best;
 }
+
+/* ---------- Mitspielen ---------- */
+const WAND = 1.2, SCHRITT = 1.7, URTEIL = EAT0 - .3, ENDE = STOP + RAMP, NMAX = 9999;
+/** So viele der 32 Wege durch fünf Tore reichen im Abschnitt: erst fast jeder, später nur der beste */
+const REICHT = [.7, .38, .14, .06, .03];
+export const tempo = (k) => min(6, .95 + .22 * k);
+const anfang = (seed, k) => 4 + floor(hash(seed % 9973, k + 900) * 6);
+
+/** Abschnitt k: fünf Torpaare [links, rechts] und ein Gegner, den der beste Weg immer schafft */
+function abschnitt(seed, k) {
+  const start = anfang(seed, k), next = anfang(seed, k + 1);
+  for (let v = 0; ; v++) {
+    const gates = [];
+    for (let i = 0; i < 5; i++) {
+      const H = (j) => hash(seed % 9973 + k * 31.7 + i * 5.3 + v * 71.9, j), pick = (l, j) => l[floor(H(j) * l.length)];
+      let a = pick(PLUS, 1), b = pick(MINUS, 2);
+      if (k > 1 && i && H(0) < .06) a = add(1337);
+      else if (k && H(3) < min(.45, .15 + k * .07)) b = pick(PLUS, 4); // zweimal grün: rechnen!
+      else if (k > 1 && H(3) > max(.7, .95 - k * .05)) a = pick(MINUS, 4); // zweimal rot
+      const rechts = k ? H(5) < .5 : i % 2 === 0 || H(5) < .5; // im ersten Abschnitt liegt das Gute meist rechts
+      gates.push({ t: GATES[i], ops: rechts ? [b, a] : [a, b], side: 0 });
+    }
+    const wege = Array.from({ length: 32 }, (_, m) => gates.reduce((n, e, i) => min(NMAX, e.ops[(m >> i) & 1].f(n)), start)), links = wege[0];
+    wege.sort((p, q) => q - p);
+    let zahl = wege[max(0, ceil((REICHT[k] ?? .03) * 32) - 1)];
+    if (!k) zahl = max(zahl, links + 1); // wer nichts drückt, verliert gleich
+    zahl = max(zahl, next + 4);
+    if (zahl <= wege[0] || v > 40) return { gates, start, next, n: start, zahl: min(zahl, wege[0]), boss: k % 3, best: wege[0], knapp: false };
+  }
+}
+
+export function neueRunde(seed) {
+  const r = { seed, tau: 0, tot: 0, total: 0, best: 0, sec: 0, u: 0, gi: 0, X: 0, ziel: 0, halt: 0, ruhig: true, bank: 0, siege: 0, urteil: false, hist: [0], plans: new Map() };
+  r.plan = (k) => { let p = r.plans.get(k); if (!p) r.plans.set(k, p = abschnitt(seed, k)); return p; };
+  r.total = r.plan(0).start;
+  return r;
+}
+
+/** Ein Rechenschritt von 1/60 s */
+export function schritt(r, ein) {
+  r.tau += DT;
+  if (r.tot) { r.u = min(ENDE, r.u + DT); return; }
+  // Lenken: ein Druck ist ein deutlicher Schritt, Halten schiebt weiter
+  const dir = ein.richtung === 'links' ? -1 : ein.richtung === 'rechts' ? 1 : 0, gehalten = (ein.rechts ? 1 : 0) - (ein.links ? 1 : 0);
+  if (dir) { r.ziel = min(WAND, max(-WAND, r.ziel + dir * SCHRITT)); r.halt = 0; r.ruhig = false; }
+  r.halt = gehalten ? r.halt + DT : 0;
+  if (r.halt > .2) { r.ziel = min(WAND, max(-WAND, r.ziel + gehalten * 5 * DT)); r.ruhig = false; }
+  if (r.ruhig && r.u > 1.1 && !r.sec) r.ziel = -WAND; // ohne Lenkung treibt der Schwarm nach links ab
+  r.X += (r.ziel - r.X) * .22; r.hist.push(r.X);
+
+  const p = r.plan(r.sec);
+  r.u += DT * (r.urteil ? max(2.7, tempo(r.sec)) : tempo(r.sec)); // Festmahl im Zeitraffer
+  while (r.gi < 5 && r.u >= GATES[r.gi]) {
+    const e = p.gates[r.gi++], n0 = p.n, L = e.ops[0].f(n0), R2 = e.ops[1].f(n0), gut = L > R2 ? -1 : 1;
+    // knapp zählt fürs bessere Tor: Mittelkante oder gerade noch dorthin gedrückt
+    const side = r.ruhig ? -1 : L === R2 ? (r.X < 0 ? -1 : 1) : r.X * gut > -.25 || r.ziel * gut > 0 ? gut : -gut;
+    p.n = min(NMAX, side < 0 ? L : R2); Object.assign(e, { side, n0, n1: p.n, wrong: L !== R2 && side !== gut });
+  }
+  if (!r.urteil && r.u >= URTEIL) {
+    if (p.n < p.zahl) { r.tot = r.tau; r.total = r.bank + p.n; return; }
+    r.urteil = true; r.siege++; r.bank += p.n; p.knapp = p.n - p.zahl < p.zahl * .1;
+  }
+  if (r.u >= R) { r.u -= R; r.sec++; r.gi = 0; r.urteil = false; }
+  r.total = r.bank + (r.urteil ? 0 : r.plan(r.sec).n);
+}
+const spiel = spielbar({ name: 'schwarm', tasten: 'lr', knopf: 'Lenken', neu: neueRunde, schritt, wieder: 1.8 });
 
 const path = (g, c, l, f) => { g.beginPath(); f(); g.closePath(); g.fillStyle = c; g.fill(); if (l) { g.strokeStyle = INK; g.lineWidth = l; g.stroke(); } };
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = max(2, ceil(w)); c.height = max(2, ceil(h)); return c; };
@@ -113,8 +181,11 @@ const bites = Array.from({ length: BITES }, (_, i) => ({ x: -1.95 + (i % 6) * .7
 const pile = []; for (let y = 0; y < 5; y++) for (let x = 0; x < 6 - y; x++) pile.push([(x - (5 - y) / 2) * .72, y * .42]);
 const CRUMB = [['#f8c777', '#5fd13a', '#9ecbf2'], ['#ff7a2b', '#ffb070', '#ff7a2b'], ['#ffffff', '#cfc7b0', '#ff2e4a']];
 
-function schwarm(g, w, h, t, [a, b], st) {
-  const r = floor(t / R), u = t - r * R, hz = h * .17, unit = min(w * .212, h * .2), cx = w / 2, lw = max(1, min(w, h) * .008);
+function schwarm(g, w, h, t, [a, b], st, item) {
+  // T ist die Zeit der Handlung: im Film die Uhr, beim Mitspielen der Stand der Runde. t bewegt nur noch Wellen und Flügel.
+  const lv = spiel.mitspielen(t, item), T = lv ? lv.sec * R + lv.u : t;
+  const aus = lv && lv.tot ? lv.tau - lv.tot : -1, verloren = aus >= 0;
+  const r = lv ? lv.sec : floor(t / R), u = lv ? lv.u : t - r * R, hz = h * .17, unit = min(w * .212, h * .2), cx = w / 2, lw = max(1, min(w, h) * .008);
   // Zwischenspeicher: Runden und Figuren
   if (st.key !== `${w}|${h}|${b}`) {
     st.key = `${w}|${h}|${b}`; st.plans = new Map(); st.labels = new Map(); st.digits = new Map(); st.bite = null;
@@ -126,7 +197,7 @@ function schwarm(g, w, h, t, [a, b], st) {
     st.tower = sprite(.5, 1.32, .25, 1.09, unit * .95, (k) => kalkgrund(k, .014, { base: true }));
     st.crabs = [0, 1].map((king) => { const c = canvas(s * 1.2, s * 1.1), k = c.getContext('2d'); k.translate(c.width / 2, s * 1.05); k.scale(s, s); crab(k, king); return c; });
   }
-  const get = (k) => { if (!st.plans.has(k)) { if (st.plans.size > 8) st.plans.clear(); st.plans.set(k, plan(k)); } return st.plans.get(k); };
+  const get = (k) => { if (lv) return lv.plan(k); if (!st.plans.has(k)) { if (st.plans.size > 8) st.plans.clear(); st.plans.set(k, plan(k)); } return st.plans.get(k); };
   const me = get(r);
   /** Seitliche Lage des Schwarms zur Zeit x: gern erst zum falschen Tor, dann im letzten Moment hinüber */
   const steer = (x) => {
@@ -134,9 +205,11 @@ function schwarm(g, w, h, t, [a, b], st) {
     for (const e of p.gates) { const T = e.side * 1.08; X += ((e.tease ? -T * .8 : T * .55) - X) * ease((v - e.t + 2.15) / .8); X += (T - X) * ease((v - e.t + 1.02) / .62); }
     return X * (1 - ease((v - STOP + 1.4) / 1.2));
   };
-  const s = r * LEN + way(u), X0 = steer(t), cam = X0 * .3;
+  /** Lage vor `alter` Sekunden (gespielt) */
+  const damals = (alter) => lv.hist[max(0, lv.hist.length - 1 - max(0, round(alter * 60)))];
+  const s = r * LEN + way(u), X0 = lv ? lv.X : steer(t), cam = X0 * .3 * (verloren ? 1 - ease(aus) : 1);
   const close = ease((u - STOP + .4) / 1.6) - ease((u - GO) / 1.5); // Kamera rückt beim Gegner heran
-  const att = (v) => ease((v - EAT0 + .3) / .8) - ease((v - EAT1) / .6);
+  const att = (v) => (verloren ? 0 : ease((v - EAT0 + .3) / .8) - ease((v - EAT1) / .6));
   const P = (x, y, z) => { const q = F / (z + F); return [cx + (x - cam) * unit * q, hz + (h * 1.02 - hz) * q - y * unit * q, q]; };
   const trace = (pts) => { pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); };
   const quad = (c, pts, l = 0) => { g.beginPath(); trace(pts); g.fillStyle = c; g.fill(); if (l) { g.strokeStyle = INK; g.lineWidth = l; g.stroke(); } };
@@ -166,7 +239,7 @@ function schwarm(g, w, h, t, [a, b], st) {
 
   g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip(); g.lineJoin = g.lineCap = 'round'; g.textAlign = 'center'; g.textBaseline = 'middle';
   fill(g, w, h * .3, a);
-  g.save(); const zoom = 1 + .3 * close; g.translate(cx, h * .52); g.scale(zoom, zoom); g.translate(-cx, -h * .52);
+  g.save(); const zoom = 1 + .3 * close * (verloren ? 1 - ease(aus / .8) : 1); g.translate(cx, h * .52); g.scale(zoom, zoom); g.translate(-cx, -h * .52);
 
   // Mittagshimmel mit Wolken, Steilküste und Kalkgrund
   g.fillStyle = mix(a, WHITE, .45); g.fillRect(0, hz * .62, w, hz * .4);
@@ -214,8 +287,8 @@ function schwarm(g, w, h, t, [a, b], st) {
   });
 
   // Tore
-  for (const k of [r + 1, r]) for (const e of get(k).gates) {
-    const z = k * LEN + way(e.t) - s + SZ, age = (t - k * R) - e.t; if (z > 46 || age > .75) continue;
+  for (const k of verloren ? [] : [r + 1, r]) for (const e of get(k).gates) {
+    const z = k * LEN + way(e.t) - s + SZ, age = (T - k * R) - e.t; if (z > 46 || age > .75) continue;
     put(z, () => [-1, 1].forEach((side) => {
       const op = e.ops[side < 0 ? 0 : 1], c = op.bad ? BAD : GOOD, mine = side === e.side;
       const x0 = side < 0 ? -2.14 : .06, x1 = x0 + 2.08, H = 1.55, q = F / (z + F), l = max(.7, lw * 1.5 * q);
@@ -236,16 +309,18 @@ function schwarm(g, w, h, t, [a, b], st) {
   }
 
   // Gegner: Fischbrötchen, Krabbenberg oder Drucker
-  const eaten = clamp((u - EAT0) / (EAT1 - EAT0)), crumbs = CRUMB[me.boss];
+  const eaten = verloren ? 0 : clamp((u - EAT0) / (EAT1 - EAT0)), crumbs = CRUMB[me.boss];
   let bossTop = 0;
   const boss = (k) => {
     const p = get(k), z = k * LEN + BOSS_AT - s + SZ, d = k === r ? eaten : 0; if (z > 46 || z < -2 || d >= 1) return;
-    const fight = k === r ? att(u) : 0, hop = abs(sin(t * 3.4)) * .16 * (1 - fight), sq = 1 - .05 * cos(t * 6.8) * (1 - fight) + .035 * sin(t * 15) * fight, rest = d > .88 ? 1 - ease((d - .88) / .12) : 1;
+    const sieg = k === r && verloren ? ease(aus / .55) : 0; // der Gegner springt in den Schwarm und bleibt Sieger
+    const fight = k === r ? att(u) : 0, hop = abs(sin(t * 3.4)) * (.16 + .14 * sieg) * (1 - fight) + sin(PI * sieg) * 1.3, sq = 1 - .05 * cos(t * 6.8) * (1 - fight) + .035 * sin(t * 15) * fight, rest = d > .88 ? 1 - ease((d - .88) / .12) : 1;
     if (k === r) bossTop = p.boss === 1 ? .9 + 2.1 * sqrt(1 - d) : 2.95 - 1.7 * d * d;
-    put(z, () => {
-      const [x, y, q] = P(.05 * sin(t * 17) * fight, hop, z), G = P(0, 0, z), m = unit * q * BOSS;
+    const zz = z - (BOSS_Z - SZ - .9) * sieg;
+    put(zz, () => {
+      const [x, y, q] = P(.05 * sin(t * 17) * fight + .25 * sin(t * 1.7) * sieg, hop, zz), G = P(0, 0, zz), m = unit * q * BOSS * (1 - .15 * sieg);
       g.fillStyle = 'rgba(8,8,60,.45)'; g.beginPath(); g.ellipse(G[0], G[1], m * 2.1 * rest, m * .28 * rest, 0, 0, TAU); g.fill();
-      g.save(); g.translate(x, y); g.scale(m / sq, m * sq);
+      g.save(); g.translate(x, y); g.rotate(.07 * sin(t * 3.4) * sieg); g.scale(m / sq, m * sq);
       if (p.boss === 1) {
         const N = pile.length, left = (1 - d) * N, n = ceil(left);
         for (let i = 0; i < N; i++) {
@@ -276,18 +351,19 @@ function schwarm(g, w, h, t, [a, b], st) {
   if (pop > 0 && pop < 1) put(BOSS_Z - .6, () => { const z = r * LEN + BOSS_AT - s + SZ; if (z < -2) return; for (let i = 0; i < 26; i++) { const A = hash(i, 101) * TAU, d = sqrt(pop) * (1.2 + 2.2 * hash(i, 102)), [x, y, q] = P(cos(A) * d, .6 + abs(sin(A)) * d * 1.3 - pop * pop * 2.5, z), m = unit * q * .2 * (1 - pop); path(g, i % 4 ? crumbs[i % 3] : '#ffe14d', lw * .6, () => g.arc(x, y, m, 0, TAU)); } });
 
   // Schwarm: letztes Ereignis bestimmt, wer da ist, gerade schlüpft oder abhaut
-  let ev = null; for (const e of me.gates) if (u >= e.t) ev = e;
-  const n0 = ev ? ev.n0 : start(r), n1 = ev ? ev.n1 : n0, step = ev ? ease((u - ev.t) / .6) : 1;
-  const D0 = shown(n0), D1 = shown(n1), DN = shown(me.next), flown = u >= EAT0, bird = flown ? D1 + (DN - D1) * eaten : D0 + (D1 - D0) * step;
+  let ev = null; for (const e of me.gates) if (u >= e.t && (!lv || e.side)) ev = e;
+  const n0 = ev ? ev.n0 : me.start ?? start(r), n1 = ev ? ev.n1 : n0, step = ev ? ease((u - ev.t) / .6) : 1;
+  const D0 = shown(n0), D1 = shown(n1), DN = shown(me.next), flown = u >= EAT0 && !verloren, bird = flown ? D1 + (DN - D1) * eaten : D0 + (D1 - D0) * step;
   const count = flown ? round(me.n + (me.next - me.n) * eaten) : round(n0 + (n1 - n0) * step);
   const gs = 1.5 - .62 * min(1, log(1 + bird) / log(150)), fat = 1 + .4 * ease((u - EAT0) / 3) * (1 - ease((u - EAT1 - .3) / 1.2)), pts = [];
   for (let i = 0; i < max(D0, D1); i++) {
     const H = hash(i, 5), A = i * 2.39996, rad = .165 * sqrt(i + .25) * gs * 1.08, dz = -sin(A) * rad * 1.08; let sc = 1, gone = -1;
     if (flown) { if (i >= DN) gone = u - (EAT0 + (D1 - i) / (D1 - DN) * (EAT1 - EAT0)); if (i >= D1) continue; }
     else if (ev && i >= min(D0, D1)) { if (D1 > D0) sc = back((u - ev.t - .4 * (i - D0) / (D1 - D0)) / .35); else gone = u - ev.t - .25 * H; }
+    if (verloren && gone < 0 && aus > .3 + .3 * H) gone = aus - .3 - .3 * H; // alle hauen ab
     if (gone > 1.4 || sc <= 0) continue;
     const tt = gone > 0 ? t - gone : t, fightNow = att(u - max(0, gone));
-    let x = steer(tt + dz / V) + cos(A) * rad * .62 + .05 * sin(t * 2.3 + H * 40), y = .3 + .35 * hash(i, 6) + .07 * sin(t * 3 + H * 20), z = SZ + dz, turn = 0;
+    let x = (lv ? damals(max(0, gone) - dz / V) : steer(tt + dz / V)) + cos(A) * rad * .62 + .05 * sin(t * 2.3 + H * 40), y = .3 + .35 * hash(i, 6) + .07 * sin(t * 3 + H * 20), z = SZ + dz, turn = 0;
     if (fightNow > 0) { const m = fightNow * (.5 - .5 * cos(tt * 3.1 + H * TAU)); x += ((hash(i, 11) - .5) * 4.2 - x) * m; y += (.2 + hash(i, 12) * bossTop * 1.1 - y) * m + sin(PI * m) * .9; z += (BOSS_Z - .55 - z) * m; }
     if (gone > 0) { const e = hash(i, 13) < .5 ? -1 : 1; if (flown) { x += e * gone * (1 + 2 * H); y += gone * 3 + gone * gone; z += gone * gone * 7; turn = e * gone * .3; } else { x += e * gone * (2 + 2 * H); y += gone * 2.6; z -= gone * .8; turn = e * gone * 6; } sc = min(1, (1.4 - gone) * 2.6); }
     if (gone < 0 && i > bird * .45) pts.push([x, y, z]); // innen verdecken sie den Schatten ohnehin
@@ -304,19 +380,39 @@ function schwarm(g, w, h, t, [a, b], st) {
   // Zahlen: Schwarm, Gegner, Veränderung
   const big = max(unit * .66, min(w, h) * .13), hit = ev ? max(0, 1 - (u - ev.t) / .9) : 0, up = n1 > n0;
   const [nx, ny] = P(X0, 0, SZ - .178 * sqrt(bird) * gs), nfs = big * (1 + .35 * hit * (up ? 1 : -.4)), base = min(ny + big * .75, (h * .985 - h * .52) / zoom + h * .52 - big * .6), shake = up ? 0 : sin(u * 26) * hit * big * .12;
-  number(String(count), nx + shake, base, nfs, up ? GOOD : BAD, flown ? 0 : min(1, hit * 2));
+  if (!verloren) number(String(count), nx + shake, base, nfs, up ? GOOD : BAD, flown ? 0 : min(1, hit * 2));
   const say = (str, x, y, v, c, fs) => { if (v <= 0 || v >= 1) return; const k = back(v * 5) * (1 - ease((v - .75) / .25)); if (k > .05) { g.save(); g.translate(x, y - v * big * .5); g.rotate(-.07); label(str, 0, 0, fs * k, min(110, max(12, fs)), c); g.restore(); } };
-  if (ev) say(ev.wrong ? ['Schiet!', 'Nee!', 'Och nö!'][floor(hash(r, ev.t) * 3)] : ['Jo!', 'Moin!', 'Läuft!'][floor(hash(r, ev.t) * 3)], cx - (nx - cx) * .8, base - big * .85, (u - ev.t - .1) / 1.3, ev.wrong ? BAD : GOOD, big * .72);
-  if (u < R - 1 && eaten < 1) { const z = r * LEN + BOSS_AT - s + SZ; if (z < 30) { const [x, y, q] = P(0, bossTop * BOSS + .55, z), fs = max(big * .8, unit * q * 1.3) * ease((30 - z) / 8); if (fs > 2) number(String(round((me.n - me.next) * (1 - eaten))), x, max(y, (min(w, h) * .17 - h * .52) / zoom + h * .52 + fs * .5), fs, '#ffe14d'); } }
-  say(me.next < 3 ? 'Knapp!' : 'Satt!', cx, h * .4, (u - EAT1 - .1) / 1.45, '#ffe14d', big * 1.25);
+  if (ev && !verloren) say(ev.wrong ? ['Schiet!', 'Nee!', 'Och nö!'][floor(hash(r, ev.t) * 3)] : ['Jo!', 'Moin!', 'Läuft!'][floor(hash(r, ev.t) * 3)], cx - (nx - cx) * .8, base - big * .85, (u - ev.t - .1) / 1.3, ev.wrong ? BAD : GOOD, big * .72);
+  let bossZahl = false; // steht die Zahl schon groß über dem Gegner?
+  if (u < R - 1 && eaten < 1 && !verloren) { const z = r * LEN + BOSS_AT - s + SZ; if (z < 30) { bossZahl = true; const [x, y, q] = P(0, bossTop * BOSS + .55, z), fs = max(big * .8, unit * q * 1.3) * ease((30 - z) / 8); if (fs > 2) number(String(round((lv ? me.zahl : me.n - me.next) * (1 - eaten))), x, max(y, (min(w, h) * (lv ? .19 : .17) - h * .52) / zoom + h * .52 + fs * .5), fs, '#ffe14d'); } }
+  if (!verloren) say((lv ? me.knapp : me.next < 3) ? 'Knapp!' : 'Satt!', cx, h * .4, (u - EAT1 - .1) / 1.45, '#ffe14d', big * 1.25);
   g.restore();
 
   // Rundenanzeige: fünf Tore und der Gegner
   const fs = max(8, min(w, h) * .075), my = fs * .95, vis = ease(u / .5) * (1 - ease((u - R + .5) / .5));
-  { const s1 = 'Runde ' + (r + 1), c = st.labels.get(s1); if (!c) label(s1, -w, my, fs, fs); g.drawImage(st.labels.get(s1), round(fs * .4), round(my - fs * .65)); }
+  /** Zeile in der Mitte, passt sich der Breite an */
+  const zeile = (str, y, groesse, col = WHITE, k = 1) => { g.font = `700 100px ${FONT}`; const z = min(groesse, w * 94 / (g.measureText(str).width + 30)); if (k > .05) label(str, cx, y, z * k, max(12, round(z)), col); };
+  if (verloren) {
+    // Endbild: Punkte groß, darunter wer gewonnen hat
+    number(String(lv.total), cx, fs * 1.6, fs * 2.3 * (1 + .2 * max(0, 1 - aus / .3)), '#ffe14d');
+    const wer = [['FISCHBRÖTCHEN', 'GEWINNT!'], ['KRABBEN', 'GEWINNEN!'], ['DRUCKER', 'GEWINNT!']][me.boss];
+    const zeilen = aus < 2.2 ? [`${me.n} ${me.n === 1 ? 'MÖWE' : 'MÖWEN'} < ${me.zahl}`] : lv.hoch && floor(aus / 1.1) % 2 === 0 ? ['REKORD!'] : w < h * 1.3 ? wer : [wer.join(' ')];
+    zeilen.forEach((z, i) => zeile(z, fs * (3.4 + i * 1.25), fs * 1.3, aus < 2.2 ? BAD : z === 'REKORD!' ? '#ffe14d' : WHITE, aus < 2.2 ? back(aus / .3) : 1 + .05 * sin(t * 5)));
+    // der Ausruf ist weg, bevor unten die Aufforderung erscheint
+    if (aus > .45 && aus < 1.75) zeile(['HAPS!', 'ZWICK!', 'MAMPF!'][me.boss], h * .8, fs * 2.2, '#ffe14d', back((aus - .45) / .25) * (1 - ease((aus - 1.5) / .25)));
+    g.restore(); return;
+  }
+  if (lv) {
+    number(String(lv.total), cx, my, fs * 1.45, '#ffe14d');
+    const y = fs * 2.5;
+    if (!r && u < 3) zeile('◀  ▶  LENKEN!', y, fs * 1.45, WHITE, 1 + .06 * sin(t * 7));
+    else if (!r && u < 6.5) zeile('MEHR ALS DER GEGNER!', y, fs * 1.15);
+    else if (!bossZahl && !me.gates.some((e) => u > e.t - .1 && u < e.t + .1) && !lv.urteil) zeile('GEGNER: ' + me.zahl, y, fs, '#ffe14d');
+  }
+  { const s1 = (lv ? 'Stufe ' : 'Runde ') + (r + 1), c = st.labels.get(s1); if (!c) label(s1, -w, my, fs, fs); g.drawImage(st.labels.get(s1), round(fs * .4), round(my - fs * .65)); }
   g.strokeStyle = INK; g.lineWidth = max(1, fs * .14);
-  for (let i = 0; i < 6; i++) { const e = me.gates[i], T = e ? e.t : EAT1, on = u >= T, m = fs * (i > 4 ? .4 : .25) * (1 + .6 * max(0, 1 - abs(u - T - .2) / .3)), x = w - fs * (.75 + (5 - i) * .68 + (i < 5 ? .12 : 0)); g.fillStyle = WHITE; g.beginPath(); g.arc(x, my, m, 0, TAU); g.fill(); g.stroke(); const k = on ? vis : i > 4 ? eaten : 0; if (k > 0) { g.fillStyle = e ? (e.wrong ? BAD : GOOD) : '#ff8a1f'; g.beginPath(); g.arc(x, my, max(0, m - fs * .05) * k, 0, TAU); g.fill(); } }
+  for (let i = 0; i < 6; i++) { const e = me.gates[i], T = e ? e.t : EAT1, on = u >= T && (!lv || !e || !!e.side), m = fs * (i > 4 ? .4 : .25) * (1 + .6 * max(0, 1 - abs(u - T - .2) / .3)), x = w - fs * (.75 + (5 - i) * .68 + (i < 5 ? .12 : 0)); g.fillStyle = WHITE; g.beginPath(); g.arc(x, my, m, 0, TAU); g.fill(); g.stroke(); const k = on ? vis : i > 4 ? eaten : 0; if (k > 0) { g.fillStyle = e ? (e.wrong ? BAD : GOOD) : '#ff8a1f'; g.beginPath(); g.arc(x, my, max(0, m - fs * .05) * k, 0, TAU); g.fill(); } }
   g.restore();
 }
 
-export default { schwarm: { name: 'Möwen-Masse', colors: ['#ffcf33', '#ff5a2b'], draw: schwarm } };
+export default { schwarm: { name: 'Möwen-Masse', spiel, colors: ['#ffcf33', '#ff5a2b'], draw: schwarm } };

@@ -2,6 +2,7 @@
 // Jede Runde (48 s) wird einmal deterministisch vorausberechnet; gezeichnet wird nur aus t und diesen Bahnen.
 import { TAU, fill, mix, hash } from './kit.js';
 import { kalkgrund } from './kalkgrund.js';
+import { spielbar, DT as TAKT } from '../spiel.js';
 
 const INK = '#0b0d1c', WHITE = '#ffffff', YEL = '#ffd21f';
 const { sin, cos, abs, min, max, floor, ceil, sqrt, atan2, exp, log2, PI } = Math;
@@ -130,11 +131,103 @@ function* compute(no) {
   return out;
 }
 
+/* ---------- Mitspielen: der Hafen wird live gerechnet, die Grafik ist dieselbe wie im Film ---------- */
+const NIE = 1e9, VMAX = 30, KANTE = 13, SUED = -5.5, NORD = 30; // VMAX = volle Zeitanzeige in Sekunden
+const START = 16, LNEED = [12, 45, 110, 220, 400, 700, NIE], LVIEW = [8.4, 10.5, 13, 15, 18, 20.5, 22];
+const KLEIN = ['ente', 'ente', 'boje', 'ring', 'ball', 'mate', 'kiste'], MITTEL = ['ruder', 'opti', 'cont'], GROSS = ['segel', 'kutter'];
+const fest = (k) => k === 'kai' || k === 'kalk' || k === 'steg';
+const wuerfel = (r) => hash(r.n % 9973 + .5, ++r.wurf * 1.37);
+function ding(r, k, x, y, v) {
+  const o = { k, x, y, v: v ?? floor(wuerfel(r) * 12), s: THINGS[k].s, p: THINGS[k].p, id: r.id++, flip: wuerfel(r) < .5 && !'kai kalk mate steg'.includes(k) ? -1 : 1, te: 0, q0: 0, a0: 0, tc: NIE, dur: 0, rot: 0 };
+  r.items.push(o); return o;
+}
+export function neueRunde(n) {
+  const r = { n, live: true, tau: 0, tot: 0, total: 0, best: 0, x: 0, y: 0, vx: 0, vy: 0, kx: 0, ky: 0, halb: 0, R: 1, vr: 0, lvl: 0, pts: 0, zeit: START, plus: -9, cx: 0, cy: .3, V: LVIEW[0], ring: 0, wurf: 0, id: 0, takt: 0, gross: null, items: [], bauch: [], spuck: [], ups: [] };
+  r.items = layout(n).map((o) => ({ ...o, tc: NIE, rot: 0 })); r.id = r.items.length;
+  const turm = r.items.find((o) => o.k === 'kalk'); turm.x = (turm.x < 0 ? -1 : 1) * 8; turm.y = 27; // Kalkgrund in Reichweite: die große Beute
+  r.items = r.items.filter((o) => o === turm || hypot(o.x - turm.x, o.y - turm.y) > o.s + 2.6);
+  for (let y = -3; y < 29; y += 3.2) for (const e of [-1, 1]) ding(r, 'kai', e * (KANTE + 2.9), y, floor(wuerfel(r) * 6) * 12 + [7, 8, 10][floor(wuerfel(r) * 3)]); // Häuser als Hafenkante
+  for (let x = -12; x <= 12; x += 3) ding(r, 'steg', x, SUED - 3.4);
+  for (let i = 0; i < 8; i++) { const q = i * TAU / 8, d = i % 2 ? 3.4 : 2.5, x = cos(q) * d, y = sin(q) * d; r.items = r.items.filter((o) => hypot(o.x - x, o.y - y) > o.s + .5); ding(r, KLEIN[i % 6], x, y); } // erste Happen in jeder Richtung
+  return r;
+}
+/** Etwas Neues ins Wasser, möglichst außerhalb des Bildes */
+function lege(r, kinds, weit) {
+  const k = kinds[floor(wuerfel(r) * kinds.length)], s = THINGS[k].s; let best = null, bq = -1e9;
+  for (let a = 0; a < 16; a++) {
+    const x = lerp(-KANTE, KANTE, wuerfel(r)), y = lerp(SUED + 1, NORD - 1, wuerfel(r)), d = hypot(x - r.x, y - r.y);
+    if (d < r.R * 1.2 + 2 || r.items.some((o) => o.tc === NIE && hypot(o.x - x, o.y - y) < o.s + s)) continue;
+    const q = -abs(d - weit); if (q > bq) { bq = q; best = [x, y]; }
+  }
+  if (best) ding(r, k, ...best).born = r.tau;
+}
+function nachlegen(r) {
+  const frei = r.items.filter((o) => o.tc === NIE && !fest(o.k) && abs(o.x) < KANTE + 1), passt = frei.filter((o) => o.s <= r.R * .82);
+  const sorten = r.R < 1.45 ? KLEIN : r.R < 2 ? [...KLEIN, ...MITTEL] : [...KLEIN, ...MITTEL, ...GROSS];
+  if (passt.length < 18) lege(r, sorten, r.V * .9);
+  if (passt.filter((o) => hypot(o.x - r.x, o.y - r.y) < r.V * .6).length < 3) lege(r, sorten, r.V * .55);
+  if (frei.length - passt.length < 7 && r.R < 2) lege(r, r.R < 1.45 ? MITTEL : GROSS, r.V * .7); // Brocken für später bleiben sichtbar
+}
+function aus(r) {
+  r.tot = r.tau; r.zeit = 0;
+  // Alles wieder raus: höchstens 40 Dinge landen rund um den Strudel
+  const weg = r.bauch.slice(-40), weit = max(15, r.V);
+  r.spuck = weg.map((b, i) => { const q = i * 2.4, d = (.17 + .25 * sqrt((i + 1) / weg.length)) * weit; return { ...b, x: r.x + cos(q) * d * 1.25, y: r.y + sin(q) * d, id: r.id++, up: r.tau + .7 + .65 * hash(i, 3), fly: .75 + .3 * hash(i, 4), rot: 0 }; });
+  r.ups.push([r.tau, 'Hicks!'], [r.tau + .7, 'Bäääärps!']);
+}
+/** Ein Rechenschritt von 1/60 s */
+export function schritt(r, ein) {
+  r.tau += TAKT;
+  if (r.tot) {
+    const e = r.tau - r.tot, goal = e < .25 ? r.RT * 1.25 : e < .45 ? r.RT * .85 : e < .7 ? r.RT * 1.35 : e < 1.9 ? r.RT * .95 : 1.5;
+    r.vr += ((goal - r.R) * 42 - r.vr * 8) * TAKT; r.R += r.vr * TAKT; r.V += (max(15, r.VT) - r.V) * .04;
+    r.vx *= .9; r.vy *= .9; r.x += r.vx * TAKT; r.y += r.vy * TAKT; r.cx += (r.x - r.cx) * .06; r.cy += (r.y + .6 - r.cy) * .06; r.ring *= .9; return;
+  }
+  // Kurs: Gehaltenes zählt, ein kurzer Druck gleitet weiter. Beim Loslassen einer Schrägen kurz warten.
+  const hx = (ein.rechts ? 1 : 0) - (ein.links ? 1 : 0), hy = (ein.hoch ? 1 : 0) - (ein.runter ? 1 : 0);
+  if (hx || hy) {
+    const rest = r.kx && r.ky && ((hx === r.kx && !hy) || (hy === r.ky && !hx));
+    if (!rest || ++r.halb > 8) { r.kx = hx; r.ky = hy; r.halb = 0; }
+  } else {
+    r.halb = 0; const d = ein.richtung;
+    if (d) { r.kx = d === 'links' ? -1 : d === 'rechts' ? 1 : 0; r.ky = d === 'hoch' ? 1 : d === 'runter' ? -1 : 0; }
+  }
+  const l = hypot(r.kx, r.ky) || 1, v = 3.3 + r.R * 1.15;
+  r.vx += (r.kx / l * v - r.vx) * .14; r.vy += (r.ky / l * v - r.vy) * .14;
+  // am Hafenrand weich bremsen
+  r.vx = clamp(r.vx, -v * clamp((r.x + KANTE) / 1.5), v * clamp((KANTE - r.x) / 1.5)); r.vy = clamp(r.vy, -v * clamp((r.y - SUED) / 1.5), v * clamp((NORD - r.y) / 1.5));
+  r.x += r.vx * TAKT; r.y += r.vy * TAKT;
+
+  const reif = max(0, 1 - r.tau / 105); // Zeit zurück gibt es mit der Dauer immer weniger
+  for (const o of r.items) {
+    if (o.tc !== NIE) continue; const dx = o.x - r.x, dy = o.y - r.y;
+    if (abs(dx) > 9 || abs(dy) > 9) continue; const d = hypot(dx, dy) || .01, passt = o.s <= r.R * .82, maul = r.R * 1.14 + .35;
+    if (passt && d < maul) {
+      o.tc = r.tau; o.te = r.tau + .05; o.dur = .55 + .22 * o.s; o.q0 = d / r.R; o.a0 = atan2(dy, dx); r.pts += o.p; r.total += o.p; r.vr += .25 + o.s * .3; r.bauch.push({ k: o.k, v: o.v, s: o.s, p: o.p, flip: o.flip });
+      r.zeit = min(VMAX, r.zeit + (.06 + .2 * o.s + (o.p >= 25 ? 1.2 : 0)) * reif); r.plus = r.tau;
+    } else if (passt && !fest(o.k) && d < maul + 1.2) { o.x -= dx / d * 2.2 * TAKT; o.y -= dy / d * 2.2 * TAKT; } // Sog
+    else if (!passt && d < r.R + o.s * .7) {
+      if (!fest(o.k)) { const f = (r.R + o.s * .7 - d) * 5 * TAKT / d; o.x = clamp(o.x + dx * f, -KANTE, KANTE); o.y = clamp(o.y + dy * f, SUED, NORD); o.rot += (dx > 0 ? 3.5 : -3.5) * TAKT; o.stoss = r.tau; }
+      if (!r.gross || r.tau - r.gross.t > 3) r.gross = { o, t: r.tau };
+    }
+    if (o.rot && r.tau - (o.stoss || 0) > .05) { const z = Math.round(o.rot / TAU) * TAU; o.rot += (z - o.rot) * .05; if (abs(o.rot - z) < .02) o.rot = 0; }
+  }
+  while (r.pts >= LNEED[r.lvl]) { r.pts -= LNEED[r.lvl]; r.lvl++; r.ups.push([r.tau, TITLE[r.lvl]]); r.vr += 2.5; }
+  r.vr += ((RAD[r.lvl] - r.R) * 42 - r.vr * 8) * TAKT; r.R += r.vr * TAKT;
+  r.V += (LVIEW[r.lvl] - r.V) * .05; if (abs(LVIEW[r.lvl] - r.V) < .02) r.V = LVIEW[r.lvl];
+  r.cx += (r.x + r.vx * .28 - r.cx) * .08; r.cy += (r.y + r.vy * .28 + .3 * r.R - r.cy) * .08;
+  r.ring += (min(1, r.pts / LNEED[r.lvl]) - r.ring) * .16;
+  if (++r.takt % 12 === 0) { r.items = r.items.filter((o) => o.tc === NIE || r.tau - o.tc < 1.2); nachlegen(r); }
+  if ((r.zeit -= TAKT) <= 0) { r.RT = r.R; r.VT = r.V; aus(r); }
+}
+const spiel = spielbar({ name: 'strudel', tasten: 'kreuz', knopf: 'Steuern', neu: neueRunde, schritt });
+
 // ---------- Bild ----------
-function strudel(g, w, h, t, [a, b], st) {
-  const no = floor(t / ROUND), T = t - no * ROUND, gm = game(no), late = T >= SPEW, next = T > 6 ? game((no + 1) % (86400 / ROUND), !late) : null;
+function strudel(g, w, h, t, [a, b], st, item) {
+  const lv = spiel.mitspielen(t, item), e = lv?.tot ? lv.tau - lv.tot : -1; // lv = gespielte Runde, e = Zeit seit ihrem Ende
+  const no = floor(t / ROUND), T = lv ? lv.tau : t - no * ROUND, gm = lv || game(no), late = lv ? e >= .7 : T >= SPEW, next = !lv && T > 6 ? game((no + 1) % (86400 / ROUND), !late) : null;
   const at = (A, q = T) => { const f = clamp(q / DT, 0, N - .001), i = floor(f); return A[i] + (A[i + 1] - A[i]) * (f - i); };
-  const hx = at(gm.X), hy = at(gm.Y), r = at(gm.RR), camX = at(gm.CX), camY = at(gm.CY), view = at(gm.V), S = sqrt(w * h) / view, mn = min(w, h);
+  const hx = lv ? lv.x : at(gm.X), hy = lv ? lv.y : at(gm.Y), r = lv ? lv.R : at(gm.RR), camX = lv ? lv.cx : at(gm.CX), camY = lv ? lv.cy : at(gm.CY), view = lv ? lv.V : at(gm.V), S = sqrt(w * h) / view, mn = min(w, h);
   const ox = w / 2 - camX * S, oy = h * .53 + camY * S * K, sx = (x) => ox + x * S, sy = (y) => oy - y * S * K;
   const lw = max(1.1, mn * .009), hX = sx(hx), hY = sy(hy), rp = r * S;
   if (st.a !== a || st.b !== b) { st.a = a; st.b = b; st.c = { deep: mix(a, INK, .14), lite: mix(a, WHITE, .3), foam: mix(a, WHITE, .62), wall: [0, .3].map((m) => mix(a, '#1b2bb8', .35 + m)).concat([mix('#1b2bb8', b, .5), b, mix(b, INK, .72)]), arm: mix(a, WHITE, .78), arm2: mix(b, WHITE, .5) }; }
@@ -159,12 +252,14 @@ function strudel(g, w, h, t, [a, b], st) {
   g.beginPath(); for (let i = 0; i < 4; i++) for (let j = 0; j <= 6; j++) { const q = 1.62 - j * .07, an = i * TAU / 4 + t * 1.3 + j * .19; g[j ? 'lineTo' : 'moveTo'](hX + cos(an) * q * rp, hY - sin(an) * q * rp * K); } g.stroke();
 
   // Lage aller Dinge
-  const list = [], inside = [], rings = []; g.fillStyle = C.lite; g.beginPath();
+  const list = [], inside = [], rings = [], happen = []; g.fillStyle = C.lite; g.beginPath();
   const add = (o, x, y, z, rot, q, sq, dst) => { if (o.s * q * S < 1.2) return; const X = sx(x), Y = sy(y) - z * S * Z, B = bounds(o), m = 1.2 * S * q; if (X + B[2] * m + S < 0 || X + B[0] * m - S > w || Y + B[1] * m > h || Y + 2.2 * m < 0) return; dst.push([o, X, Y, rot, q, sq, y]); };
   const rest = (o, sq = 0) => { // liegt im Wasser
     const kai = o.k === 'kai' || o.k === 'kalk', d = hypot(o.x - hx, o.y - hy), shake = clamp(1.7 - d / (r + o.s * .5)) * .11 * sin(t * 9 + o.id), bob = kai ? 0 : .05 * sin(t * 1.7 + o.id);
-    if (!kai) { const X = sx(o.x), Y = sy(o.y), q = o.s * S * (1.12 + .07 * sin(t * 1.7 + o.id)); if (q > 2.5 && X > -q && X < w + q && Y > -q && Y < h + q) { g.moveTo(X + q, Y); g.ellipse(X, Y, q, q * .42, 0, 0, TAU); } }
-    add(o, o.x + shake, o.y, bob, 0, 1, abs(sq) < .004 ? 0 : sq, list);
+    if (!kai) { const X = sx(o.x), Y = sy(o.y), q = o.s * S * (1.12 + .07 * sin(t * 1.7 + o.id)); if (q > 2.5 && X > -q && X < w + q && Y > -q && Y < h + q) { g.moveTo(X + q, Y); g.ellipse(X, Y, q, q * .42, 0, 0, TAU); if (lv && e < 0 && o.s <= r * .82) happen.push([X, Y, q]); } }
+    const da = lv && o.born !== undefined ? clamp((T - o.born) / .45) : 1;
+    if (da < 1) rings.push([sx(o.x), sy(o.y), (o.s + 1.2 * da) * S, da]);
+    add(o, o.x + shake, o.y, bob, o.rot || 0, lv ? ease(da) : 1, abs(sq) < .004 ? 0 : sq, list);
   };
   if (!late) for (const o of gm.items) {
     if (T < o.tc) { rest(o); continue; }
@@ -172,19 +267,21 @@ function strudel(g, w, h, t, [a, b], st) {
     const q = o.q0 * (1 - u ** 1.6), an = o.a0 + 2.1 * u + 5.5 * u ** 3, m = ease(u * 3.2), x = lerp(o.x + .07 * sin(t * 9 + o.id), hx + cos(an) * q * r, m), y = lerp(o.y, hy + sin(an) * q * r, m), p = min(1, q);
     const fall = 1 - p, dir = o.id % 2 ? 1 : -1, rot = dir * (fall * 2.6 + .28 * sin(PI * clamp(u * 1.5))), size = q < 1 ? lerp(.16, 1, p) : 1;
     add(o, x, y, -(q < 1 ? depth(p) * r / Z : 0), rot, size * clamp((1 - u) * 8), 0, q < 1 ? inside : list);
-  } else for (const o of next.items) {
+  } else for (const o of lv ? [...gm.items.filter((q) => q.tc === NIE), ...gm.spuck] : next.items) {
+    if (lv && o.up === undefined || lv && o.tc === NIE) { rest(o); continue; }
     const u = (T - o.up) / o.fly; if (u <= 0) continue; const k = T - o.up - o.fly;
     if (u >= 1) { rest(o, .34 * exp(-5 * k) * cos(13 * k)); if (k < .7) rings.push([sx(o.x), sy(o.y), (o.s + 2.2 * k) * S, k / .7]); continue; }
-    const H = 7 + 4 * hash(o.id, 8) + (o.k === 'kalk' ? 3 : 0), X = sx(o.x), Y = sy(o.y), q = o.s * S * u; g.moveTo(X + q, Y); g.ellipse(X, Y, q, q * .45, 0, 0, TAU); // Schatten am Zielort
-    add(o, lerp(0, o.x, u), lerp(MID, o.y, u), 4 * H * u * (1 - u) + (1 - u) * 1.5, (o.id % 2 ? 1 : -1) * max(0, 1 - u / .72) * (o.k === 'kalk' ? TAU : 9), u > .7 ? 1 : lerp(.35, 1, ease(u / .7)), 0, list);
+    const H = (7 + 4 * hash(o.id, 8) + (o.k === 'kalk' ? 3 : 0)) * (lv ? view / 40 : 1), X = sx(o.x), Y = sy(o.y), q = o.s * S * u; g.moveTo(X + q, Y); g.ellipse(X, Y, q, q * .45, 0, 0, TAU); // Schatten am Zielort
+    add(o, lerp(lv ? hx : 0, o.x, u), lerp(lv ? hy : MID, o.y, u), 4 * H * u * (1 - u) + (1 - u) * 1.5, (o.id % 2 ? 1 : -1) * max(0, 1 - u / .72) * (o.k === 'kalk' ? TAU : 9), u > .7 ? 1 : lerp(.35, 1, ease(u / .7)), 0, list);
   }
   g.fill();
+  if (happen.length) { g.strokeStyle = C.foam; g.lineWidth = max(1.5, lw * .8); for (const [X, Y, q] of happen) { g.beginPath(); g.ellipse(X, Y, q * 1.06, q * .48, 0, 0, TAU); g.stroke(); } } // heller Rand: passt ins Maul
   for (const [X, Y, q, k] of rings) { g.strokeStyle = WHITE; g.lineWidth = max(1, S * .16 * (1 - k)); g.beginPath(); g.ellipse(X, Y, q, q * K, 0, 0, TAU); g.stroke(); }
 
   // Dinge als vorgemalte Bildchen je Zoomstufe
-  const px = 2 ** ceil(log2(S)), pad = .12, base = g.getTransform(), still = at(gm.V, T + DT) === view && at(gm.V, T - DT) === view;
+  const px = 2 ** ceil(log2(S)), pad = .12, base = g.getTransform(), still = lv ? view === (e < 0 ? LVIEW[gm.lvl] : 0) : at(gm.V, T + DT) === view && at(gm.V, T - DT) === view;
   // pixelgenaue Bildchen für die nächste ruhige Zoomstufe schon während der Fahrt backen
-  const v2 = at(gm.V, T + 1), goal = still ? S : at(gm.V, T + 1 + DT) === v2 ? sqrt(w * h) / v2 : 0;
+  const v2 = lv ? 0 : at(gm.V, T + 1), goal = still ? S : lv ? (e < 0 ? sqrt(w * h) / LVIEW[gm.lvl] : 0) : at(gm.V, T + 1 + DT) === v2 ? sqrt(w * h) / v2 : 0;
   if (goal && goal !== st.size) { st.size = goal; st.exact = new Map(); }
   let quota = goal && !still ? 2 : 0, budget = 10; // höchstens so viele neue Bildchen je Bild, solange es ein Bildchen anderer Größe gibt
   const spare = (o) => { for (const p of [px, px / 2, px * 2]) { const c = st.spr.get(`${o.k}${o.v}|${p}`); if (c) return [c, p]; } return null; };
@@ -213,10 +310,10 @@ function strudel(g, w, h, t, [a, b], st) {
     g.fillStyle = c; g.fill();
   }
   // Fortschrittsring bis zur nächsten Größe
-  const pr = at(gm.ring); if (pr > .01) for (const [c, l] of [[INK, .13], [YEL, .075]]) { g.strokeStyle = c; g.lineWidth = rp * l + (c === INK ? 1 : 0); g.beginPath(); g.ellipse(hX, hY, rp * 1.2, rp * 1.2 * K, 0, PI / 2, PI / 2 + TAU * min(.9999, pr)); g.stroke(); }
+  const pr = lv ? lv.ring : at(gm.ring); if (pr > .01) for (const [c, l] of [[INK, .13], [YEL, .075]]) { g.strokeStyle = c; g.lineWidth = rp * l + (c === INK ? 1 : 0); g.beginPath(); g.ellipse(hX, hY, rp * 1.2, rp * 1.2 * K, 0, PI / 2, PI / 2 + TAU * min(.9999, pr)); g.stroke(); }
 
   // Glupschaugen am hinteren Rand
-  const mood = T > HICK && T < SPEW - .2 ? 1 : T >= SPEW - .2 && T < HOME ? 2 : 0, dx = at(gm.X, T + .3) - hx, dy = at(gm.Y, T + .3) - hy, dl = max(.35 * r, hypot(dx, dy)), wide = mood === 1 ? 1.18 : 1;
+  const mood = lv ? (e < 0 ? 0 : e < .7 ? 1 : 2) : T > HICK && T < SPEW - .2 ? 1 : T >= SPEW - .2 && T < HOME ? 2 : 0, dx = lv ? (e < 0 ? lv.kx : cos(t * 1.3)) : at(gm.X, T + .3) - hx, dy = lv ? (e < 0 ? lv.ky : sin(t * 1.9) * .5) : at(gm.Y, T + .3) - hy, dl = lv ? max(1, hypot(dx, dy)) : max(.35 * r, hypot(dx, dy)), wide = mood === 1 ? 1.18 : 1;
   const blink = mood ? 1 : clamp(abs((t % 3.7) - 1.8) * 9, .08);
   for (const e of [-1, 1]) {
     const X = hX + e * rp * .37, Y = hY - rp * (K + .2), q = rp * .29 * wide; g.strokeStyle = INK; g.lineWidth = max(1.1, rp * .06);
@@ -228,9 +325,9 @@ function strudel(g, w, h, t, [a, b], st) {
   if (inside.length) { inside.forEach(paint); g.beginPath(); foam(20); g.ellipse(hX, hY, rp, rp * K, 0, 0, PI); g.closePath(); g.fillStyle = WHITE; g.fill(); g.strokeStyle = INK; g.lineWidth = min(lw, rp * .06); g.beginPath(); foam(20); g.stroke(); }
 
   // Fontäne
-  const spout = ease((T - SPEW + .15) / .5) * (1 - ease((T - HOME + .9) / .9));
+  const spout = lv ? (e < 0 ? 0 : ease((e - .55) / .3) * (1 - ease((e - 1.85) / .6))) : ease((T - SPEW + .15) / .5) * (1 - ease((T - HOME + .9) / .9));
   if (spout > .01) {
-    const H = 10.5 * S * Z * spout * (1 + .05 * sin(t * 5)), W = rp * .34, Y = hY + rp * .36;
+    const H = (lv ? min(10.5 * S * Z, hY * .8) : 10.5 * S * Z) * spout * (1 + .05 * sin(t * 5)), W = rp * .34, Y = hY + rp * .36;
     const col = (c, m, l) => { g.beginPath(); g.moveTo(hX - W * m * 1.25, Y); g.bezierCurveTo(hX - W * m * .7, Y - H * .4, hX - W * m * .8, Y - H * .8, hX - W * m * 2.1, Y - H * .86); g.bezierCurveTo(hX - W * m * 2.2, Y - H * 1.12, hX + W * m * 2.2, Y - H * 1.12, hX + W * m * 2.1, Y - H * .86); g.bezierCurveTo(hX + W * m * .8, Y - H * .8, hX + W * m * .7, Y - H * .4, hX + W * m * 1.25, Y); g.closePath(); if (l) { g.strokeStyle = INK; g.lineWidth = lw * 1.6; g.stroke(); } g.fillStyle = c; g.fill(); };
     col(C.foam, 1, 1); col(WHITE, .55);
     g.fillStyle = WHITE; g.strokeStyle = INK; g.lineWidth = lw * .7;
@@ -241,14 +338,40 @@ function strudel(g, w, h, t, [a, b], st) {
   // Punkte, Größentitel, Prozentzahl
   const word = (txt, x, y, fs, c) => { g.font = `700 ${fs}px "DIN Alternate", "Avenir Next", system-ui, sans-serif`; g.lineWidth = fs * .22; g.strokeStyle = INK; g.strokeText(txt, x, y); g.fillStyle = c; g.fillText(txt, x, y); };
   g.textBaseline = 'middle'; g.textAlign = 'center';
-  if (T < FEAST) for (const o of gm.items) { const k = (T - o.te) / .8; if (k > 0 && k < 1 && (o.p > 4 || T < 9)) { const q = mn * (.05 + .018 * min(3, o.s)), e = o.id % 2 ? 1 : -1; word('+' + o.p, clamp(hX + e * rp * (.95 + .4 * hash(o.id, 3)), q * 1.2, w - q * 1.2), hY - rp * (.2 + 1.1 * ease(k)), q * min(1, k * 6, (1 - k) * 4) + .1, WHITE); } }
-  for (const [u, txt, d] of [...gm.ups, [HICK + .1, 'Hicks!'], [SPEW - .1, 'Bäääärps!']].map(([u, txt], i, all) => [u, txt, min(1.7, (all[i + 1]?.[0] ?? 99) - u)])) { const k = T - u; if (k > 0 && k < d) { const q = min(1, k * 5) * (1 + .3 * exp(-6 * k) * cos(16 * k)) * ease((d - k) * 5), fs = min(mn * .15, w * 1.28 / txt.length) * q; if (fs > 1) word(txt, w / 2, h * .87, fs, YEL); } }
+  if (lv ? e < 0 && T > 4.5 : T < FEAST) for (const o of gm.items) { const k = (T - o.te) / .8; if (o.te && k > 0 && k < 1 && (o.p > 4 || !lv && T < 9)) { const q = mn * (.05 + .018 * min(3, o.s)), e = o.id % 2 ? 1 : -1; word('+' + o.p, clamp(hX + e * rp * (.95 + .4 * hash(o.id, 3)), q * 1.2, w - q * 1.2), lv ? max(h * .3, hY - rp * (.2 + 1.1 * ease(k))) : hY - rp * (.2 + 1.1 * ease(k)), q * min(1, k * 6, (1 - k) * 4) + .1, WHITE); } }
+  for (const [u, txt, d] of (lv ? gm.ups : [...gm.ups, [HICK + .1, 'Hicks!'], [SPEW - .1, 'Bäääärps!']]).map(([u, txt], i, all) => [u, txt, min(1.7, (all[i + 1]?.[0] ?? 99) - u)])) { const k = T - u; if (k > 0 && k < d) { const q = min(1, k * 5) * (1 + .3 * exp(-6 * k) * cos(16 * k)) * ease((d - k) * 5), fs = min(mn * .15, w * 1.28 / txt.length) * q; if (fs > 1) word(txt, w / 2, h * (e < 0 ? .87 : .68), fs, YEL); } }
+  if (lv) { anzeige(g, w, h, t, lv, e, word, sx, sy, S); g.restore(); return; }
   let n = 0; while (n < gm.done.length && gm.done[n] <= T) n++;
   const pc = floor(100 * n / gm.done.length * (1 - ease((T - SPEW) / 4.5)) + 1e-6), fs = max(9, mn * .11);
   g.textAlign = 'right'; word(pc + ' %', w - fs * .4, fs * .85, fs, YEL);
   g.restore();
 }
+/** Zeitbalken, Punkte, kurze Anleitung und Endstand der gespielten Runde */
+function anzeige(g, w, h, t, r, e, word, sx, sy, S) {
+  const mn = min(w, h), fs = max(12, mn * .1), breit = (txt, max_) => min(max_, w * 1.7 / txt.length);
+  if (e < 0) {
+    const x = fs * .35, y = fs * .4, bw = w * .52, bh = fs * .75, knapp = r.zeit < 6, hell = r.tau - r.plus < .15;
+    g.beginPath(); g.roundRect(x, y, bw, bh, bh / 2); g.fillStyle = INK; g.fill();
+    const lang = (bw - bh * .24) * clamp(r.zeit / VMAX);
+    if (lang > 0) { g.beginPath(); g.roundRect(x + bh * .12, y + bh * .12, max(bh * .76, lang), bh * .76, bh * .38); g.fillStyle = knapp ? (floor(t * 5) % 2 ? '#ff3b30' : WHITE) : hell ? WHITE : YEL; g.fill(); }
+    g.textAlign = 'left'; word(ceil(r.zeit) + ' s', x + bw + fs * .25, y + bh * .55, fs * (knapp ? 1.05 : .8), knapp ? '#ff5a4d' : WHITE);
+    g.textAlign = 'right'; word(String(r.total), w - fs * .35, y + bh * (w < h * 1.3 ? 2.1 : .55), fs * 1.1, YEL);
+    g.textAlign = 'center';
+    if (r.tau < 5) { // Anleitung, groß und allein
+      const q = ease(r.tau * 4) * ease((5 - r.tau) * 3);
+      [['Steuer den Strudel!', WHITE], ['Friss, was kleiner ist', YEL]].forEach(([txt, c], i) => { if (q > .05) word(txt, w / 2, h * .2 + i * breit(txt, fs) * 1.25, breit(txt, fs) * q, c); });
+    } else if (r.gross && r.tau - r.gross.t < 1.1) { const o = r.gross.o, f = breit('Zu groß!', fs * .8); word('Zu groß!', clamp(sx(o.x), f * 2.4, w - f * 2.4), clamp(sy(o.y) - o.s * S * 1.3, h * .22, h * .75), f, WHITE); }
+    else if (r.zeit < 5) word('Schnell, friss was!', w / 2, h * .2, breit('Schnell, friss was!', fs), WHITE);
+    return;
+  }
+  g.textAlign = 'center';
+  if (e < .5) return;
+  const k = ease((e - .5) * 3), punkte = r.total + ' Punkte', f = min(mn * .2, w * 1.55 / punkte.length) * k * (1 + .02 * sin(t * 3));
+  if (f > 1) word(punkte, w / 2, h * .15, f, YEL);
+  if (r.hoch) word('REKORD!', w / 2, h * .36, min(mn * .14, w * .18) * k * (1 + .12 * sin(t * 8)), floor(t * 4) % 2 ? WHITE : '#ff2f6e');
+  else if (r.best) word('Rekord: ' + r.best, w / 2, h * .32, min(mn * .08, w * .1) * k + 1, WHITE);
+}
 /** Tiefe des Trichters im Bild bei relativem Radius q */
 function depth(q) { return .4 * max(0, 1 - q) ** 1.25; }
 
-export default { strudel: { name: 'Hafen-Strudel', colors: ['#00a3cf', '#ff2f6e'], draw: strudel } };
+export default { strudel: { name: 'Hafen-Strudel', colors: ['#00a3cf', '#ff2f6e'], draw: strudel, spiel } };

@@ -1,7 +1,9 @@
 // Anker-Drop: ein Anker mit Augen schlägt sich endlos nach unten durch Blockschichten.
 // Jeder Abschnitt (T Sekunden, R Zeilen) wird einmal vorab durchgerechnet; danach folgt jedes Bild allein aus t.
+// Spielt jemand mit, rechnet schritt() die Runde live: links/rechts lenken, von oben kommt der Greifer.
 import { TAU, fill, hash, noise, rgb } from './kit.js';
 import { kalkgrund } from './kalkgrund.js';
+import { spielbar, DT as TAKT } from '../spiel.js';
 
 const INK = '#0b0d1c', WHITE = '#ffffff', GOLD = '#ffc91f';
 const { sin, cos, abs, min, max, floor, round, sqrt, exp, PI } = Math;
@@ -175,9 +177,69 @@ function anchor(g, col, mode, p, look, squint, blink, t) {
   g.beginPath(); g.ellipse(0, .36, .09, .04 + .08 * p, 0, 0, TAU); g.fillStyle = INK; g.fill();
 }
 
-function drop(g, w, h, t, [bgA, col], st) {
-  const cell = min(w / (W + .4), h / 7.2), k = floor(t / T), u = t - k * T, x0 = w / 2 - cell * W / 2;
-  if (st.cell !== cell) { st.cell = cell; st.spr = sprites(cell); }
+/** Hintergrund: Farbstufen je Zeile (Abschnitt R Zeilen, davon C Höhle), dahinter Fische und Blasen */
+function kulisse(g, w, t, cell, sx, sy, top, rows, k, base, R, C, wy) {
+  const Z = (i) => rgb(zone(i)[0]).map((v, j) => lerp(base[j], v, .8));
+  const tone = (y, up) => { const i = floor(y / R), m = ease(((y / R - i) * R + .5) / (C - 2)), A = Z(k + i - 1), B = Z(k + i); return `rgb(${A.map((v, j) => round(lerp(lerp(v, B[j], m), 255, up))).join(',')})`; };
+  for (let y = floor(top); y < top + rows; y++) { g.fillStyle = tone(y, 0); g.fillRect(0, floor(sy(y)), w, cell + 2); }
+  const bottom = top + rows, cols = Math.ceil((w / cell - W) / 2);
+  for (let i = floor(wy / 1.5) - 1; i <= (wy + rows) / 1.5 + 1; i++) for (let c = floor(-cols / 3) - 1; c <= (W + cols) / 3 + 1; c++) {
+    const q = hash(c, i + 9), y = (i + .5 + .4 * hash(i, c)) * 1.5 - wy + top, r = .16 + .3 * hash(i, c + 4); g.fillStyle = tone(clamp(y, top, bottom), .2);
+    let x = c * 3 + q * 3 + .3 * sin(t * .7 + i); if (q < .5) { g.beginPath(); g.arc(sx(x), sy(y), r * cell, 0, TAU); g.fill(); continue; }
+    const e = i % 2 ? 1 : -1; x += e * .9 * sin(t * .3 + c * 2 + i); const f = e * (cos(t * .3 + c * 2 + i) < 0 ? -1 : 1), z = r * 1.5 * cell;
+    g.beginPath(); g.ellipse(sx(x), sy(y), z, z * .55, 0, 0, TAU); g.moveTo(sx(x) - f * z * .7, sy(y)); g.lineTo(sx(x) - f * z * 1.6, sy(y) - z * .5); g.lineTo(sx(x) - f * z * 1.6, sy(y) + z * .5); g.fill();
+  }
+}
+/** Explosion: runde Wolke statt Blitz */
+function wolke(g, cell, X, Y, ex, d) {
+  const m = d / .9;
+  for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + ex, q = 2.1 * (1 - (1 - m) ** 3) * (.7 + .3 * hash(i, ex)), r = cell * .62 * (1 - m) * (.5 + 2 * min(.4, m)); disc(g, ['#ff7a1f', '#ffc91f', '#fff0c0'][i % 3], X + cos(a) * q * cell, Y + sin(a) * q * cell, r, max(1, cell * .05 * (1 - m))); }
+}
+/** Rufe, immer innerhalb der Fläche */
+const rufer = (g, w, h, cell, HUD, sx, sy) => (txt, d, x, y, c, z) => {
+  const m = d < .22 ? 1.25 * ease(d / .16) - .25 * ease((d - .12) / .1) : 1 - ease((d - .8) / .3); if (m <= .02) return;
+  let fs = cell * z; g.font = `800 ${fs}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; const full = g.measureText(txt).width; if (full > w * .9) { fs *= w * .9 / full; } const half = min(full, w * .9) / 2 * 1.05 + fs * .25;
+  g.save(); g.translate(clamp(sx(x), half, w - half), clamp(sy(y), HUD * 3, h - fs)); g.rotate(-.07); g.scale(m, m); g.font = `800 ${fs}px ${FONT}`; g.lineWidth = fs * .28; g.strokeStyle = INK; g.strokeText(txt, 0, 0); g.fillStyle = c; g.fillText(txt, 0, 0); g.restore();
+};
+/** Kette hinter dem Anker; past(v) = Ort vor v Sekunden */
+function kette(g, cell, t, size, gold, past, sx, sy) {
+  const ring = (q) => [q[0] + sin(q[2]) * size * .85, q[1] - cos(q[2]) * size * .85];
+  for (let i = 7; i > 0; i--) {
+    const [px, py] = ring(past(i * .035)), y = py - i * .2, l = cell * .19;
+    g.save(); g.translate(sx(px), sy(y)); g.rotate(sin(t * 5 - i * .7) * .3); g.beginPath(); g.ellipse(0, 0, i % 2 ? l * .42 : l * .8, l, 0, 0, TAU);
+    g.strokeStyle = INK; g.lineWidth = cell * .17; g.stroke(); g.strokeStyle = gold ? GOLD : '#dfe5f5'; g.lineWidth = cell * .085; g.stroke(); g.restore();
+  }
+}
+/** Strahlenkranz bzw. Magnetfeld */
+function aura(g, cell, t, on, amt, X, Y) {
+  g.save(); g.translate(X, Y); g.globalAlpha = .75 * amt;
+  if (on === 'gold') { g.rotate(t * .5); g.fillStyle = '#ffe98a'; for (let i = 0; i < 10; i++) { g.rotate(TAU / 10); g.beginPath(); g.moveTo(-cell * .12, 0); g.lineTo(-cell * .34, -cell * 2); g.lineTo(cell * .34, -cell * 2); g.lineTo(cell * .12, 0); g.fill(); } }
+  else for (let i = 0; i < 3; i++) { const m = 1 - ((t * .8 + i / 3) % 1); g.strokeStyle = WHITE; g.globalAlpha = amt * (1 - m) * .9; g.lineWidth = cell * .1; g.beginPath(); g.arc(0, 0, cell * (.9 + 2.3 * m), 0, TAU); g.stroke(); }
+  g.restore();
+}
+/** Splitter eines zerschlagenen Blocks */
+function splitter(g, cell, e, d, oy, ax, bottom, sx, sy) {
+  const [, c, dark] = M[e.q.m], s = e.q.c * 7 + e.q.r;
+  for (let i = 0; i < 5; i++) {
+    const vx = (hash(s, i) - .5) * 7 + (e.q.c + .5 - ax) * .6, vy = -2 - 6 * hash(i, s), X = e.q.c + .2 + .6 * hash(i, s + 1) + vx * d, Y = e.q.r + .2 + .3 * (i % 3) + oy + vy * d + 9 * d * d, r = (.15 + .16 * hash(s, i + 7)) * cell * (1 - (d / 1.1) ** 3); if (Y > bottom + 1 || r < .5) continue;
+    const w = d * (hash(i, s) - .5) * 16, co = cos(w) * r, si = sin(w) * r, PX = sx(X), PY = sy(Y);
+    poly(g, e.gold ? GOLD : i % 3 ? c : dark, max(.8, cell * .045), PX - co + si * .7, PY - si - co * .7, PX + co * .8 + si, PY + si * .8 - co, PX + co - si * .6, PY + si + co * .6, PX - co * .5 - si, PY - si * .5 + co);
+  }
+}
+/** Beute: spritzt hoch und wird vom Anker eingesammelt */
+function beute(g, cell, spr, e, d, oy, ax, ay, sx, sy) {
+  for (let i = 0; i < e.loot; i++) {
+    const s = e.q.c * 5 + e.q.r + i * 3, big = e.loot > 9, go = .4 + .035 * i, m = clamp((d - go) / .5); if (m >= 1) continue;
+    const X = e.q.c + .5 + (hash(s, 2) - .5) * (big ? 7 : 4) * min(d, go + .2), Y = e.q.r + .5 + oy - (big ? 6 + 5 * hash(s, 5) : 5) * d + 9 * d * d, z = cell * (big ? .56 : .46) * (1 - .4 * m) * min(1, d * 9), mm = m * m, wd = z * max(.25, abs(cos(d * 7 + i)));
+    const PX = sx(lerp(X, ax, mm)), PY = sy(lerp(Y, ay, mm)); if (big && i % 4 === 1) { const r = z * .5; poly(g, ['#4dffc3', '#ff5dc8'][(i >> 2) % 2], max(1, cell * .05), PX - r, PY - r * .3, PX - r * .5, PY - r * .8, PX + r * .5, PY - r * .8, PX + r, PY - r * .3, PX, PY + r); } else g.drawImage(spr.cork, PX - wd / 2, PY - z / 2, wd, z);
+  }
+}
+
+function drop(g, w, h, t, [bgA, col], st, item) {
+  const live = spiel.mitspielen(t, item);
+  const cell = min(w / (W + .4), h / (live ? 8.4 : 7.2)), k = floor(t / T), u = t - k * T, x0 = w / 2 - cell * W / 2;
+  if (st.cell !== cell) { st.cell = cell; st.spr = sprites(cell); st.greif = new Map(); st.matt = new Map(); }
+  if (live) return runde(g, w, h, t, [bgA, col], st, live, cell, x0);
   st.sec ??= new Map();
   const sec = (i) => { if (!st.sec.has(i)) { st.sec.set(i, finish(st.next?.k === i ? st.next.job : plan(i))); st.next = null; } return st.sec.get(i); };
   for (const i of st.sec.keys()) if (i < k - 1 || i > k + 2) st.sec.delete(i);
@@ -199,17 +261,8 @@ function drop(g, w, h, t, [bgA, col], st) {
   g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip(); g.lineJoin = g.lineCap = 'round';
 
   // Hintergrund: Farbstufen je Zeile, weicher Übergang in der Höhle
-  const base = rgb(bgA), Z = (i) => rgb(zone(i)[0]).map((v, j) => lerp(base[j], v, .8));
-  const tone = (y, up) => { const i = floor(y / R), m = ease(((y / R - i) * R + .5) / (C - 2)), A = Z(k + i - 1), B = Z(k + i); return `rgb(${A.map((v, j) => round(lerp(lerp(v, B[j], m), 255, up))).join(',')})`; };
-  for (let y = floor(top); y < top + rows; y++) { g.fillStyle = tone(y, 0); g.fillRect(0, floor(sy(y)), w, cell + 2); }
-  const bottom = top + rows, cols = Math.ceil((w / cell - W) / 2);
-  const wy = top * .55 + k * R * .55; // hintere Ebene mit Fischen und Blasen
-  for (let i = floor(wy / 1.5) - 1; i <= (wy + rows) / 1.5 + 1; i++) for (let c = floor(-cols / 3) - 1; c <= (W + cols) / 3 + 1; c++) {
-    const q = hash(c, i + 9), y = (i + .5 + .4 * hash(i, c)) * 1.5 - wy + top, r = .16 + .3 * hash(i, c + 4); g.fillStyle = tone(clamp(y, top, bottom), .2);
-    let x = c * 3 + q * 3 + .3 * sin(t * .7 + i); if (q < .5) { g.beginPath(); g.arc(sx(x), sy(y), r * cell, 0, TAU); g.fill(); continue; }
-    const e = i % 2 ? 1 : -1; x += e * .9 * sin(t * .3 + c * 2 + i); const f = e * (cos(t * .3 + c * 2 + i) < 0 ? -1 : 1), z = r * 1.5 * cell;
-    g.beginPath(); g.ellipse(sx(x), sy(y), z, z * .55, 0, 0, TAU); g.moveTo(sx(x) - f * z * .7, sy(y)); g.lineTo(sx(x) - f * z * 1.6, sy(y) - z * .5); g.lineTo(sx(x) - f * z * 1.6, sy(y) + z * .5); g.fill();
-  }
+  const base = rgb(bgA), bottom = top + rows, cols = Math.ceil((w / cell - W) / 2);
+  kulisse(g, w, t, cell, sx, sy, top, rows, k, base, R, C, top * .55 + k * R * .55);
   // Leuchtturm steht in der obersten Zone auf dem Höhlenboden, Tang in allen
   for (let o = -1; o < 2; o++) {
     const fy = o * R + C; if (fy < top - 1 || fy > bottom + 7) continue;
@@ -241,54 +294,22 @@ function drop(g, w, h, t, [bgA, col], st) {
   const size = RAD * (1 + (on === 'giant' ? .73 : on ? .12 : 0) * amt) * 1.06;
 
   // Zündende Fässer und Explosionen: runde Wolke statt Blitz
-  recent('booms', .9, (e, d, oy) => {
-    const m = d / .9, X = sx(e.x), Y = sy(e.y + oy);
-    for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + e.x, q = 2.1 * (1 - (1 - m) ** 3) * (.7 + .3 * hash(i, e.x)), r = cell * .62 * (1 - m) * (.5 + 2 * min(.4, m)); disc(g, ['#ff7a1f', '#ffc91f', '#fff0c0'][i % 3], X + cos(a) * q * cell, Y + sin(a) * q * cell, r, max(1, cell * .05 * (1 - m))); }
-  });
+  recent('booms', .9, (e, d, oy) => wolke(g, cell, sx(e.x), sy(e.y + oy), e.x, d));
   // Magnet zieht ganze Blöcke heran
   recent('breaks', .5, (e, d, oy) => { if (!e.pull) return; const m = (d / .5) ** 2, z = cell * (1 - .7 * m); g.save(); g.translate(sx(lerp(e.q.c + .5, ax, m)), sy(lerp(e.q.r + .5 + oy, ay, m))); g.rotate(m * 5); g.drawImage(st.spr[e.q.m][0], -z / 2, -z / 2, z, z); g.restore(); });
 
-  // Rufe, immer innerhalb der Fläche
-  const shout = (txt, d, x, y, c, z) => {
-    const m = d < .22 ? 1.25 * ease(d / .16) - .25 * ease((d - .12) / .1) : 1 - ease((d - .8) / .3); if (m <= .02) return;
-    let fs = cell * z; g.font = `800 ${fs}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; const full = g.measureText(txt).width; if (full > w * .9) { fs *= w * .9 / full; } const half = min(full, w * .9) / 2 * 1.05 + fs * .25;
-    g.save(); g.translate(clamp(sx(x), half, w - half), clamp(sy(y), HUD * 3, h - fs)); g.rotate(-.07); g.scale(m, m); g.font = `800 ${fs}px ${FONT}`; g.lineWidth = fs * .28; g.strokeStyle = INK; g.strokeText(txt, 0, 0); g.fillStyle = c; g.fillText(txt, 0, 0); g.restore();
-  };
+  const shout = rufer(g, w, h, cell, HUD, sx, sy);
 
   // Kette hinter dem Anker
-  const ring = (q) => [q[0] + sin(q[2]) * size * .85, q[1] - cos(q[2]) * size * .85];
-  for (let i = 7; i > 0; i--) {
-    const [px, py] = ring(pos(u - i * .035)), y = py - i * .2, l = cell * .19;
-    g.save(); g.translate(sx(px), sy(y)); g.rotate(sin(t * 5 - i * .7) * .3); g.beginPath(); g.ellipse(0, 0, i % 2 ? l * .42 : l * .8, l, 0, 0, TAU);
-    g.strokeStyle = INK; g.lineWidth = cell * .17; g.stroke(); g.strokeStyle = on === 'gold' ? GOLD : '#dfe5f5'; g.lineWidth = cell * .085; g.stroke(); g.restore();
-  }
-  if (on === 'gold' || on === 'magnet') { // Strahlenkranz bzw. Magnetfeld
-    g.save(); g.translate(sx(ax), sy(ay)); g.globalAlpha = .75 * amt;
-    if (on === 'gold') { g.rotate(t * .5); g.fillStyle = '#ffe98a'; for (let i = 0; i < 10; i++) { g.rotate(TAU / 10); g.beginPath(); g.moveTo(-cell * .12, 0); g.lineTo(-cell * .34, -cell * 2); g.lineTo(cell * .34, -cell * 2); g.lineTo(cell * .12, 0); g.fill(); } }
-    else for (let i = 0; i < 3; i++) { const m = 1 - ((t * .8 + i / 3) % 1); g.strokeStyle = WHITE; g.globalAlpha = amt * (1 - m) * .9; g.lineWidth = cell * .1; g.beginPath(); g.arc(0, 0, cell * (.9 + 2.3 * m), 0, TAU); g.stroke(); }
-    g.restore();
-  }
+  kette(g, cell, t, size, on === 'gold', (v) => pos(u - v), sx, sy);
+  if (on === 'gold' || on === 'magnet') aura(g, cell, t, on, amt, sx(ax), sy(ay));
   // Splitter fliegen hinter dem Anker, damit er immer lesbar bleibt
-  recent('breaks', 1.1, (e, d, oy) => {
-    if (e.pull) return; const [, c, dark] = M[e.q.m], s = e.q.c * 7 + e.q.r;
-    for (let i = 0; i < 5; i++) {
-      const vx = (hash(s, i) - .5) * 7 + (e.q.c + .5 - ax) * .6, vy = -2 - 6 * hash(i, s), X = e.q.c + .2 + .6 * hash(i, s + 1) + vx * d, Y = e.q.r + .2 + .3 * (i % 3) + oy + vy * d + 9 * d * d, r = (.15 + .16 * hash(s, i + 7)) * cell * (1 - (d / 1.1) ** 3); if (Y > bottom + 1 || r < .5) continue;
-      const w = d * (hash(i, s) - .5) * 16, co = cos(w) * r, si = sin(w) * r, PX = sx(X), PY = sy(Y);
-      poly(g, e.gold ? GOLD : i % 3 ? c : dark, max(.8, cell * .045), PX - co + si * .7, PY - si - co * .7, PX + co * .8 + si, PY + si * .8 - co, PX + co - si * .6, PY + si + co * .6, PX - co * .5 - si, PY - si * .5 + co);
-    }
-  });
+  recent('breaks', 1.1, (e, d, oy) => { if (!e.pull) splitter(g, cell, e, d, oy, ax, bottom, sx, sy); });
   const vx = next[0] - prev[0], vy = next[1] - prev[1], sp = sqrt(vx * vx + vy * vy) || 1, q = clamp(squash, -.2, .34);
   g.save(); g.translate(sx(ax), sy(ay + max(0, q) * size * .4)); g.scale(cell * size * (1 + q * .55), cell * size * (1 - q * .75)); g.rotate(ang); // Blick im gedrehten Kopf
   const lx = vx / sp, ly = vy / sp; anchor(g, col, on, clamp(sp * 1.1), [lx * cos(ang) + ly * sin(ang), ly * cos(ang) - lx * sin(ang)], on === 'drill' ? 0 : squint, hash(floor(t * 5), 3) < .06, t); g.restore();
 
-  // Beute: spritzt hoch und wird vom Anker eingesammelt
-  recent('breaks', 1.7, (e, d, oy) => {
-    for (let i = 0; i < e.loot; i++) {
-      const s = e.q.c * 5 + e.q.r + i * 3, big = e.loot > 9, go = .4 + .035 * i, m = clamp((d - go) / .5); if (m >= 1) continue;
-      const X = e.q.c + .5 + (hash(s, 2) - .5) * (big ? 7 : 4) * min(d, go + .2), Y = e.q.r + .5 + oy - (big ? 6 + 5 * hash(s, 5) : 5) * d + 9 * d * d, z = cell * (big ? .56 : .46) * (1 - .4 * m) * min(1, d * 9), mm = m * m, wd = z * max(.25, abs(cos(d * 7 + i)));
-      const PX = sx(lerp(X, ax, mm)), PY = sy(lerp(Y, ay, mm)); if (big && i % 4 === 1) { const r = z * .5; poly(g, ['#4dffc3', '#ff5dc8'][(i >> 2) % 2], max(1, cell * .05), PX - r, PY - r * .3, PX - r * .5, PY - r * .8, PX + r * .5, PY - r * .8, PX + r, PY - r * .3, PX, PY + r); } else g.drawImage(st.spr.cork, PX - wd / 2, PY - z / 2, wd, z);
-    }
-  });
+  recent('breaks', 1.7, (e, d, oy) => beute(g, cell, st.spr, e, d, oy, ax, ay, sx, sy));
   // Rufe zuletzt, damit Anker und Beute sie nicht verdecken
   recent('booms', 1.1, (e, d, oy) => { if (hash(e.x, e.y + 2) < .5) shout('RUMMS!', d, e.x, e.y + oy + 1.4, '#ff8a1f', .7); });
   recent('breaks', 1.1, (e, d, oy) => { if (e.q.m === 'chest' && !(P && u > P.t - 1 && u < P.t + 1.1)) shout('PLOPP!', d, e.q.c + .5, e.q.r + 2.2 + oy, GOLD, .85); });
@@ -302,4 +323,258 @@ function drop(g, w, h, t, [bgA, col], st) {
   g.restore();
 }
 
-export default { anker: { name: 'Anker-Drop', colors: ['#2348d8', '#ff3d5a'], draw: drop } };
+/* ---------- Mitspielen: die Runde wird live gerechnet. Zeilen zählen ab 0 durch, GC Zeilen je Abschnitt sind Höhle ---------- */
+const GR = 20, GC = 3, TOP = 4, START = 1.5, WARTEN = 3.5, GROSS = .68;
+// je Zone: zwei weiche Baustoffe und der harte. Lila Stein (2 Schläge) und türkise Kiste (3) heißen überall „hart“.
+const WEICH = [['sand', 'shell', 'stone'], ['sand', 'shell', 'stone'], ['algae', 'sand', 'stone'], ['shell', 'algae', 'stone'], ['sand', 'floppy', 'box'], ['floppy', 'sand', 'box'], ['sand', 'shell', 'stone'], ['algae', 'shell', 'stone']];
+const block = (m, c, r) => ({ m, c, r, hp: M[m][0], full: M[m][0] });
+
+/** Baut Zeilen bis einschließlich 'bis'. Durch jede Zeile führt ein weicher Weg (r.weg), der höchstens eine Spalte wandert. */
+function bauen(r, bis) {
+  for (; r.gebaut <= bis; r.gebaut++) {
+    const y = r.gebaut, s = floor(y / GR), lr = y - s * GR, z = WEICH[s % 8], rnd = (i) => hash((r.n % 9973) + i * 17.31, y * 1.713 + i);
+    const cave = y < TOP || (s > 0 && lr < GC), row = Array(W).fill(null);
+    const vor = r.weg; if (y > TOP + 1 && y % 3 === 0 && rnd(1) < .8) r.weg += r.weg === 0 ? 1 : r.weg === W - 1 || rnd(2) < .5 ? -1 : 1;
+    r.wege[y] = r.weg;
+    if (cave) { if (y >= TOP && lr === 1) for (let i = 0; i < 3; i++) r.corks.push({ x: floor(rnd(20 + i) * W) + .5, y: y - .5 + i * .8, weg: 0 }); }
+    else {
+      const hart = y < TOP + 4 ? 0 : min(.65, .4 + (y - TOP) * .006), fass = y < 14 ? 0 : min(.13, .05 + (y - 14) * .0008);
+      for (let c = 0; c < W; c++) {
+        const e = rnd(c + 3), soft = z[rnd(c + 40) < .7 ? 0 : 1];
+        let m = e < fass ? 'barrel' : e < fass + hart ? (rnd(c + 60) < .4 ? 'box' : z[2]) : e < fass + hart + .035 ? 'gold' : e < fass + hart + .055 ? 'chest' : e > .965 && y > TOP + 2 ? null : soft;
+        if (c === r.weg || c === vor) m = soft;
+        if (m) row[c] = block(m, c, y);
+      }
+      // Rettungsring einmal je Abschnitt, die erste Truhe gleich am Anfang: beides liegt auf dem Weg
+      if (y === TOP + 2) row[r.weg] = block('chest', r.weg, y);
+      if (y === s * GR + 8 + floor(hash(r.n % 9973, s + 5) * 9)) row[r.weg] = block('power', r.weg, y);
+    }
+    r.rows[y] = row;
+  }
+}
+const feld = (r, c, y) => (c < 0 || c >= W || y < 0 ? null : (y >= r.gebaut && bauen(r, y), r.rows[y]?.[c] || null));
+
+/** Eine Runde. Ereignisse haben dieselbe Form wie im Film, damit dieselbe Grafik sie zeichnet. */
+export function neueRunde(n) {
+  const r = { n, tau: 0, tot: 0, total: 0, best: 0, plus: 0, x: 3.5, y: START, vy: 0, a: 0, w: 1.5, ziel: 3.5, halt: 0, seite: 0, bonk: 0, tief: START, cam: START, J: -3.5, schutz: 0, taumel: -9, hitze: -9, knapp: 0,
+    modus: null, mag: 0, art: floor(hash(n % 9973, 77) * 4), rows: [], wege: [], gebaut: 0, weg: 3, corks: [], H: [], hits: [], breaks: [], booms: [], rufe: [] };
+  bauen(r, 14); r.H.push([r.x, r.y, r.a]); return r;
+}
+const gibt = (r, p) => { r.plus += p; r.total = floor((r.tief - START) * 3) + r.plus; };
+
+/** Ein Block ist zerschlagen */
+function bruch(r, q, pull) {
+  r.rows[q.r][q.c] = null; const id = r.modus?.id, gold = id === 'gold', mal = gold ? 2 : 1;
+  r.breaks.push({ t: r.tau, q, pull, gold, loot: q.m === 'chest' ? 16 : q.m === 'gold' ? 3 : gold ? 2 : pull ? 1 : 0 });
+  const p = (q.m === 'chest' ? 100 : q.m === 'gold' ? 25 : q.m === 'power' ? 50 : pull ? 5 : 0) * mal;
+  if (p) { gibt(r, p); r.rufe.push({ t: r.tau, txt: q.m === 'chest' ? 'PLOPP! +' + p : '+' + p, x: q.c + .5, y: q.r + 1.6, c: GOLD, z: q.m === 'chest' ? .7 : .45 }); }
+  if (q.m === 'power') { const [m, word, len] = MODES[r.art++ % 4]; r.modus = { id: m, word, t: r.tau, end: r.tau + (m === 'drill' ? 1.8 : len + .6) }; r.rufe.push({ t: r.tau, txt: word, x: W / 2, y: q.r + 3, c: WHITE, z: .95 }); }
+  if (q.m === 'barrel') {
+    r.booms.push({ t: r.tau, x: q.c + .5, y: q.r + .5 });
+    // Fass: wirft den Anker zurück und lässt den Greifer einen Satz machen. Mit Sonderkraft passiert nichts.
+    if (!id || id === 'magnet') { r.vy = -10; r.taumel = r.tau; r.schutz = r.tau + 1.1; r.J = max(r.J, min(r.J + 1, r.y - 2.6)); r.rufe.push({ t: r.tau, txt: 'RUMMS!', x: q.c + .5, y: q.r - .6, c: '#ff8a1f', z: .8 }); }
+  }
+}
+const schlag = (r, q, d) => { q.hp -= d; if (q.hp <= 0) bruch(r, q); };
+
+/** Ein Rechenschritt von 1/60 s */
+export function schritt(r, ein) {
+  r.tau += TAKT; const { tau } = r;
+  for (const l of [r.hits, r.breaks, r.booms, r.rufe]) while (l.length && tau - l[0].t > 2) l.shift();
+  if (r.tot) return;
+  if (r.modus && tau > r.modus.end) r.modus = null;
+  const id = r.modus?.id, stark = id === 'giant' || id === 'gold';
+
+  // Lenken: ein kurzer Druck rückt eine Spalte weiter, Halten fährt durch, Loslassen rastet ein
+  const tipp = ein.richtung === 'links' ? -1 : ein.richtung === 'rechts' ? 1 : 0, dir = (ein.rechts ? 1 : 0) - (ein.links ? 1 : 0);
+  if (tipp) { r.ziel = clamp(floor(r.ziel) + .5 + tipp, .5, W - .5); r.halt = 0; }
+  if (dir) { r.halt += TAKT; r.seite = dir; if (r.halt > .25) r.ziel = clamp(r.ziel + dir * 5 * TAKT, .5, W - .5); }
+  else { if (r.halt > .25) r.ziel = floor(clamp(r.ziel + r.seite * .2, 0, W - .01)) + .5; r.halt = 0; }
+  let nx = r.x + clamp((r.ziel - r.x) * .3, -.2, .2); const col = floor(r.x), nc = floor(nx);
+  if (nc !== col) { // seitlich im Weg: weiche Blöcke bricht er sofort, harte bekommen einen Schlag
+    for (const y of new Set([floor(r.y), floor(r.y + .4)])) {
+      const q = feld(r, nc, y); if (!q) continue;
+      if (tau >= r.bonk) { r.bonk = tau + .22; r.hits.push({ t: tau, x: nc > col ? nc : col, y: r.y, p: 7 }); schlag(r, q, stark ? 3 : 1); }
+      if (feld(r, nc, y)) { nx = r.x; r.ziel = col + .5; }
+    }
+  }
+  r.x = nx; const c = floor(r.x);
+
+  // Fallen und hüpfen
+  r.vy = id === 'drill' && tau - r.taumel > .5 ? 9 : min(12, r.vy + 22 * TAKT); let ny = r.y + r.vy * TAKT;
+  if (r.vy > 0) {
+    const row = floor(ny + .5), q = feld(r, c, row);
+    if (q) {
+      ny = row - .5; const sp = r.vy, d = id === 'drill' || stark ? 3 : sp > 10 ? 2 : 1;
+      r.hits.push({ t: tau, x: r.x, y: row, p: sp + 3, drill: id === 'drill' });
+      r.vy = q.hp <= d ? 1.5 : -6.2; r.w = (hash(r.n % 9973, tau) < .5 ? -1 : 1) * (2 + 3 * hash(tau, 3));
+      if (id === 'giant') for (const e of [-1, 1]) { const n = feld(r, c + e, row); if (n) schlag(r, n, d); }
+      schlag(r, q, d); // zuletzt: ein Fass darf den Rückprall überschreiben
+    }
+  } else { const row = floor(ny - .45); if (row < floor(r.y - .45) && feld(r, c, row)) { ny = row + 1.45; r.vy = 0; } }
+  r.y = ny;
+  if (id === 'magnet' && tau > r.mag) { // zieht Blöcke unter und neben sich heran
+    r.mag = tau + .17; let best = null, bs = 9;
+    for (let y = floor(r.y - 1); y <= r.y + 2.6; y++) for (let x = c - 2; x <= c + 2; x++) { const q = feld(r, x, y); if (!q || q.m === 'barrel') continue; const s = sqrt((x + .5 - r.x) ** 2 + (y + .5 - r.y) ** 2) + hash(x + tau, y); if (s < bs) { bs = s; best = q; } }
+    if (best) bruch(r, best, true);
+  }
+  for (const k of r.corks) if (!k.weg && abs(k.x - r.x) < .8 && abs(k.y - r.y) < .8) { k.weg = tau; gibt(r, 10); }
+  while (r.corks.length && r.corks[0].y < r.y - 12) r.corks.shift();
+
+  r.a += r.w * TAKT; const turn = r.a - round(r.a / TAU) * TAU; r.w += (-(turn - (r.ziel - r.x) * .35) * 34 - r.w * 3) * TAKT;
+  r.tief = max(r.tief, r.y); gibt(r, 0); r.H.push([r.x, r.y, r.a]); if (r.H.length > 24) r.H.shift();
+  r.cam += (r.y - r.cam) * .09; if (r.y - r.cam > 1) r.cam = r.y - 1;
+  bauen(r, floor(r.y) + 14); if (r.J > 14) r.rows[floor(r.J) - 14] = null;
+
+  // Der Greifer: wird stetig schneller und lässt sich nie weit abhängen
+  if (tau > WARTEN) r.J += (1.2 + .03 * (tau - WARTEN)) * min(1, .4 + (tau - WARTEN) / 6) * TAKT;
+  r.J = max(r.J, r.y - 7); if (tau < r.schutz) r.J = min(r.J, r.y - 1.2);
+  if (r.y - r.J < 2.3 && tau - r.hitze > 7) { r.hitze = tau; r.rufe.push({ t: tau, txt: 'SCHNELL!', x: W / 2, y: r.y + 2.2, c: '#ff5a4d', z: .85 }); }
+  if (r.J >= r.y - .4) { r.tot = tau; r.fang = [r.x, r.y, r.J]; r.modus = null; }
+}
+const spiel = spielbar({ name: 'anker', tasten: 'lr', knopf: 'Lenken', neu: neueRunde, schritt });
+
+/** Zwei Ketten von y = -2,4 senkrecht nach oben, so lang wie 'bis' */
+function ketten(g, bis) {
+  const hy = -2.25;
+  for (const e of [-1, 1]) for (let y = hy - .3, i = 0; y > -bis; y -= .36, i++) { g.beginPath(); g.ellipse(e * .58, y, i % 2 ? .09 : .17, .23, 0, 0, TAU); g.strokeStyle = INK; g.lineWidth = .17; g.stroke(); g.strokeStyle = '#dfe5f5'; g.lineWidth = .08; g.stroke(); }
+}
+/** Backen, Zähne und Kopf mit bösen Augen */
+function schaufel(g, offen, wut, zu) {
+  const hy = -2.25, tip = .12 + 2.45 * offen, aus = 1.9 + 1.2 * offen;
+  const backe = (e) => { g.beginPath(); g.moveTo(0, hy); g.bezierCurveTo(e * aus * .8, hy - .1, e * aus * 1.12, -1.1, e * tip, 0); g.bezierCurveTo(e * (tip + .15 * offen), -.75 - .2 * offen, e * aus * .5, hy + .55, 0, hy + .5); g.closePath(); };
+  for (const e of [-1, 1]) {
+    backe(e); g.fillStyle = '#ff7a1f'; g.fill(); g.strokeStyle = INK; g.lineWidth = .11; g.stroke();
+    g.save(); backe(e); g.clip(); g.strokeStyle = '#ffc91f'; g.lineWidth = .2; g.beginPath(); for (let i = 0; i < 4; i++) { g.moveTo(e * (.5 + i * .65), hy - .3); g.lineTo(e * (.1 + i * .65), hy + .8); } g.stroke(); g.restore(); backe(e); g.stroke();
+    // Zähne an der Unterkante, nach innen
+    for (let i = 0; i < 3; i++) { const m = i / 3, X = e * lerp(tip, aus * .78, m), Y = lerp(0, -1, m * m + m * .25); poly(g, WHITE, .07, X, Y - .18, X - e * .52, Y + .06 + .14 * m, X - e * .04, Y + .14 - .2 * m); }
+  }
+  g.fillStyle = '#ffc91f'; g.strokeStyle = INK; g.lineWidth = .11; g.beginPath(); g.roundRect(-1.05, hy - .72, 2.1, 1.2, .34); g.fill(); g.stroke();
+  for (const e of [-1, 1]) {
+    disc(g, WHITE, e * .46, hy - .08, .34, .08);
+    if (zu) line(g, INK, .1, e * .46 - .2, hy - .06, e * .46 + .2, hy - .06); else disc(g, INK, e * .46 - e * .06, hy + .08, .15);
+    line(g, INK, .17, e * .84, hy - .62 + .14 * (1 - wut), e * .14, hy - .34 - .06 * wut);
+  }
+}
+/**
+ * Der Greifer: Mitte unten bei (x, y) in Bildpunkten, z Bildpunkte je Block. offen 1 = Maul weit auf, 0 = zu. drin() malt die Beute ins Maul.
+ * Ketten und Schaufel werden in Stufen vorgemalt, sonst kostet er mehr als alle Blöcke zusammen.
+ */
+function greifer(g, st, t, x, y, z, rot, offen, wut, oben, drin) {
+  const bild = (key, bx, by, bw, bh, fn) => {
+    let c = st.greif.get(key);
+    if (!c) {
+      if (st.greif.size > 40) st.greif.delete(st.greif.keys().next().value);
+      c = document.createElement('canvas'); c.width = Math.ceil(bw * st.cell); c.height = Math.ceil(bh * st.cell); const k = c.getContext('2d'); k.lineJoin = k.lineCap = 'round'; k.scale(st.cell, st.cell); k.translate(-bx, -by); fn(k); st.greif.set(key, c);
+    }
+    g.drawImage(c, bx, by, c.width / st.cell, c.height / st.cell);
+  };
+  const o = round(clamp(offen) * 14) / 14, w = round(clamp(wut) * 3) / 3, zu = hash(floor(t * 4), 11) < .07;
+  g.save(); g.translate(x, y); g.rotate(rot); g.scale(z, z);
+  for (let y0 = 0; y0 < oben - 2.7; y0 += 3.6) { g.save(); g.translate(0, -y0); bild('kette', -1, -6.33, 2, 3.6, (k) => ketten(k, 6.9)); g.restore(); } // zehn Glieder je Stück, damit die Stöße passen
+  if (o < .6) { g.globalAlpha = 1 - o / .6; g.fillStyle = '#3b2150'; g.beginPath(); g.moveTo(-1.7, -1.35); g.quadraticCurveTo(0, -2.3, 1.7, -1.35); g.quadraticCurveTo(1.4, -.2, 0, -.1); g.quadraticCurveTo(-1.4, -.2, -1.7, -1.35); g.fill(); g.globalAlpha = 1; }
+  drin?.();
+  bild(`${o}|${w}|${zu}`, -3.4, -3.1, 6.8, 3.35, (k) => schaufel(k, o, w, zu));
+  g.restore();
+}
+
+/** Abgedunkelter Block für außerhalb des Spielfelds, einmal gemalt */
+function matt(st, m, v) {
+  let c = st.matt.get(m + v);
+  if (!c) { const a = st.spr[m][v]; c = document.createElement('canvas'); c.width = a.width; c.height = a.height; const k = c.getContext('2d'); k.drawImage(a, 0, 0); k.globalCompositeOperation = 'source-atop'; k.fillStyle = 'rgba(11,13,29,.45)'; k.fillRect(0, 0, c.width, c.height); st.matt.set(m + v, c); }
+  return c;
+}
+
+/** Ein Bild der laufenden oder gerade beendeten Runde */
+function runde(g, w, h, t, [bgA, col], st, r, cell, x0) {
+  const HUD = max(10, min(w * .135, h * .12)), rows = h / cell, q = r.tot ? r.tau - r.tot : 0;
+  const recent = (list, age, fn) => { for (const e of r[list]) { const d = r.tau - e.t; if (d >= 0 && d < age) fn(e, d); } };
+  let shake = 0, squash = 0, squint = 0; const jolts = [];
+  recent('hits', .6, (e, d) => { const p = clamp(e.p / 14, .2, 1); shake += p * p * exp(-9 * d) * sin(30 * d) * .12; if (!e.drill) { squash += p * exp(-8 * d) * cos(17 * d) * .34; squint = max(squint, p * (.8 - d / .3)); } if (d < .45) jolts.push([e.x, e.y, p * exp(-9 * d) * sin(24 * d) * .17]); });
+  recent('booms', .7, (e, d) => { shake += exp(-6 * d) * sin(26 * d) * .3; });
+  const top = r.cam + shake - rows * .58, bottom = top + rows, cols = Math.ceil((w / cell - W) / 2), sx = (x) => x0 + x * cell, sy = (y) => (y - top) * cell;
+  const P = r.modus, on = P ? P.id : '', amt = on ? min(ease((r.tau - P.t) / .3), ease((P.end - r.tau) / .3)) : 0;
+  const size = GROSS * (1 + (on === 'giant' ? .75 : on ? .12 : 0) * amt), gap = r.y - r.J;
+  // Gezeichneter Greifer: nah dran stimmt der Abstand, weit weg rückt er gestaucht heran, damit man ihn immer sieht
+  const oben = r.tot ? r.J : max(top + 1.9 + .7 * ease((r.tau - WARTEN + .5) / 1.5), r.y - (gap < 1.4 ? gap : 1.4 + (gap - 1.4) * .25));
+  g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip(); g.lineJoin = g.lineCap = 'round';
+  kulisse(g, w, t, cell, sx, sy, top, rows, 0, rgb(bgA), GR, GC, r.cam * .55);
+  if (top < TOP + 1) { g.save(); g.translate(sx(.95), sy(TOP)); g.scale(cell * 5.6, cell * 5.6); kalkgrund(g, .01, { halo: .02 }); g.restore(); }
+  for (const k of r.corks) if (!k.weg && k.y > top - 1 && k.y < bottom + 1 && k.y > oben) { const sp = max(.15, abs(cos(t * 3 + k.x))) * cell * .62; g.drawImage(st.spr.cork, sx(k.x) - sp / 2, sy(k.y) - cell * .31, sp, cell * .62); }
+
+  // Blöcke; was der Greifer passiert hat, ist gefressen
+  for (let y = max(TOP, floor(top), floor(oben - .3)); y <= bottom; y++) {
+    const s = floor(y / GR), cave = s > 0 && y - s * GR < GC, z = WEICH[s % 8];
+    for (let c = -cols; c < W + cols; c++) {
+      const drin = c >= 0 && c < W, b = drin ? r.rows[y]?.[c] : null; if (drin ? !b : cave) continue;
+      const m = drin ? b.m : z[hash(c, y) < .6 ? 0 : hash(c, y) < .85 ? 1 : 2], v = floor(hash(c + 4, y) * 3), spr = drin ? st.spr[m][v] : matt(st, m, v);
+      let dy = 0, dx = 0; for (const [jx, jy, a] of jolts) { const ex = c + .5 - jx, ey = y + .5 - jy, d = ex * ex + ey * ey; if (d < 9) { const f = a * (1 - d / 9); dy += f; dx += f * ex * .2; } }
+      let S = spr.width, X = round(sx(c + dx)), Y = round(sy(y + dy));
+      if (m === 'chest' || m === 'power') { S = cell * (1.14 + .06 * sin(t * 5 + y)); X -= (S - cell) / 2; Y -= (S - cell) / 2; g.drawImage(spr, X, Y, S, S); } else g.drawImage(spr, X, Y);
+      if (drin && b.hp < b.full) g.drawImage(st.spr.crack[b.hp * 2 < b.full ? 1 : 0], X, Y, S, S);
+      if (drin && m === 'barrel') { // Gefahr: pulsierender roter Rahmen und brennende Lunte
+        const p = .5 + .5 * sin(t * 9 + c + y); g.strokeStyle = INK; g.lineWidth = cell * .17; g.beginPath(); g.roundRect(X, Y, S, S, cell * .16); g.stroke(); g.strokeStyle = p > .5 ? '#ffe03a' : '#ff2a1a'; g.lineWidth = cell * (.07 + .04 * p); g.stroke();
+        disc(g, p > .5 ? WHITE : '#ffc91f', X + S * .78, Y + S * .1, cell * (.08 + .06 * p), cell * .05);
+      }
+    }
+  }
+  // Rand des Spielfelds; die Blöcke draußen sind abgedunkelt
+  if (w > cell * W) for (const x of [0, W]) { g.fillStyle = INK; g.fillRect(sx(x) - cell * .05, 0, cell * .1, h); }
+  recent('booms', .9, (e, d) => wolke(g, cell, sx(e.x), sy(e.y), e.x, d));
+  recent('breaks', .5, (e, d) => { if (!e.pull) return; const m = (d / .5) ** 2, z = cell * (1 - .7 * m); g.save(); g.translate(sx(lerp(e.q.c + .5, r.x, m)), sy(lerp(e.q.r + .5, r.y, m))); g.rotate(m * 5); g.drawImage(st.spr[e.q.m][0], -z / 2, -z / 2, z, z); g.restore(); });
+
+  const past = (v) => r.H[max(0, r.H.length - 1 - round(v * 60))];
+  if (!r.tot) kette(g, cell, t, size, on === 'gold', past, sx, sy);
+  if (on === 'gold' || on === 'magnet') aura(g, cell, t, on, amt, sx(r.x), sy(r.y));
+  recent('breaks', 1.1, (e, d) => { if (!e.pull) splitter(g, cell, e, d, 0, r.x, bottom, sx, sy); });
+
+  const taumel = r.tau - r.taumel < .7, bang = gap < 2.3;
+  const held = (X, Y, z, ang, look, sq) => { g.save(); g.translate(X, Y); g.scale(z * (1 + max(0, squash) * .55), z * (1 - max(0, squash) * .75)); g.rotate(ang); anchor(g, col, on, r.tot ? .4 : bang || taumel ? 1 : clamp(abs(r.vy) / 9), look, sq, hash(floor(t * 5), 3) < .06, t); g.restore(); };
+  const beissen = .5 + .5 * sin(t * (bang ? 14 : 5));
+  if (!r.tot) {
+    // Ist der Greifer weit weg, lugen wenigstens seine Zähne oben herein
+    const gy = oben, offen = .92 - (bang ? .22 : .08) * beissen;
+    greifer(g, st, t, sx(W / 2), sy(gy) + sin(t * 3) * cell * .05, cell, 0, offen, clamp((4 - gap) / 2.5), gy - top + 1);
+    held(sx(r.x), sy(r.y), cell * size, clamp(r.a, -1, 1) + (taumel ? sin(t * 22) * .35 : 0), [clamp((r.ziel - r.x) * 2, -1, 1), bang ? -.9 : .8], taumel ? 1 : squint);
+    recent('breaks', 1.7, (e, d) => beute(g, cell, st.spr, e, d, 0, r.x, r.y, sx, sy));
+    if (bang) { const a = clamp((2.3 - gap) / 1.6) * (.5 + .3 * sin(t * 10)); g.strokeStyle = `rgba(255,42,26,${a})`; g.lineWidth = cell * .45; g.strokeRect(0, 0, w, h); }
+  } else {
+    // Zuschnappen, hochziehen, dann baumelt die Beute in der Kranschaufel
+    const [fx, fy, fj] = r.fang, zu = ease(q / .32), hoch = ease((q - .55) / 1.3), z = min(w / 5.8, h / 8);
+    const X = lerp(sx(lerp(W / 2, fx, zu)), w / 2, hoch) + sin(t * 1.9) * z * .14 * hoch, Y = lerp(lerp(sy(max(fj, top + 2.6)), sy(fy + .85), zu), h * .5, hoch), Z = lerp(cell, z, hoch);
+    g.fillStyle = `rgba(11,13,29,${.4 * ease((q - 1) / .8)})`; g.fillRect(0, 0, w, h);
+    const kau = q > 2.2 ? max(0, sin(t * 2.3)) ** 6 * .09 : 0;
+    greifer(g, st, t, X, Y, Z, sin(t * 1.9 + .6) * .05 * hoch, lerp(.9, 0, zu) + kau, 1 - hoch, Y / Z + 2, () => {
+      const m = ease((q - .05) / .3), ax = lerp((sx(fx) - X) / Z, 0, m), ay = lerp((sy(fy) - Y) / Z, -.85, m) + sin(t * 3.1) * .04;
+      held(ax, ay, lerp(cell * size / Z, .82, m), sin(t * 2.7) * .18, [sin(t * .9), .3], q < 1.6 ? 1 : 0);
+    });
+    for (let i = 0; i < 10; i++) { const d = q - .35 - i * .05; if (d < 0 || d > 1.4) continue; const s = Z * .5; g.drawImage(st.spr.cork, X + (hash(i, 8) - .5) * Z * 5 * d - s / 2, Y - Z + (-4 * d + 8 * d * d) * Z - s / 2, s, s); }
+  }
+  const shout = rufer(g, w, h, cell, HUD, sx, sy);
+  // am Anfang gehört die Mitte dem Hinweis: Beute-Rufe erst danach
+  if (!r.tot) recent('rufe', 1.1, (e, d) => { if (r.tau > 4.5 || e.z > .9) shout(e.txt, d, e.x, e.y, e.c, e.z); });
+  // Einstieg: Pfeile am Anker und was da von oben kommt
+  if (!r.tot && r.tau < 4.5) {
+    const a = 1 - ease((r.tau - 3.8) / .7), p = .14 * sin(r.tau * 8); g.globalAlpha = a;
+    for (const e of [-1, 1]) { const X = sx(r.x + e * (1.35 + p)), Y = sy(r.y), z = cell * .48; if (r.x + e * 1.6 > -.3 && r.x + e * 1.6 < W + .3) poly(g, WHITE, cell * .1, X + e * z, Y, X - e * z * .4, Y - z, X - e * z * .4, Y + z); }
+    g.globalAlpha = 1; if (!on) shout('LENKEN!', min(r.tau, .5 + max(0, r.tau - 3.8)), r.x, r.y + 1.7, WHITE, .8);
+  }
+  if (!r.tot && r.tau > WARTEN && r.tau < WARTEN + 1.4) shout('DER GREIFER!', r.tau - WARTEN, W / 2, r.y - 1.5, '#ffc91f', .8);
+  if (r.tot && q > .15 && q < 1.9) { const d = q - .15; shout('GESCHNAPPT!', min(d, .5) + max(0, d - 1.2), W / 2, top + rows * .7, WHITE, 1); }
+
+  // Punkte: laufend oben rechts, am Ende groß in der Mitte
+  const tief = `${floor((r.tief - START) * 2.85)} m`, text = (s, x, y, fs, c) => { g.font = `800 ${fs}px ${FONT}`; g.textBaseline = 'middle'; g.lineWidth = fs * .24; g.strokeStyle = INK; g.strokeText(s, x, y); g.fillStyle = c; g.fillText(s, x, y); };
+  if (!r.tot) {
+    g.textAlign = 'right'; text(String(r.total), w - HUD * .4, HUD * .85, HUD, GOLD); text(tief, w - HUD * .4, HUD * 1.75, HUD * .48, WHITE);
+    if (on) { const bw = HUD * 2.6, bh = HUD * .2, m = clamp((P.end - r.tau) / (P.end - P.t)), y = HUD * 2.2; g.fillStyle = INK; g.beginPath(); g.roundRect(w - HUD * .4 - bw, y, bw, bh * 1.8, bh); g.fill(); g.fillStyle = WHITE; g.beginPath(); g.roundRect(w - HUD * .4 - bw + bh * .4, y + bh * .4, max(bh, (bw - bh * .8) * m), bh, bh / 2); g.fill(); }
+  } else if (q > 1.5) {
+    const m = ease((q - 1.5) / .35), fs = min(w * .2, h * .15) * (1 + .3 * (1 - m) + .02 * sin(t * 3)); g.textAlign = 'center'; g.globalAlpha = m;
+    text(String(r.total), w / 2, h * .64, fs, GOLD); text(tief + ' tief', w / 2, h * .64 + fs * .7, fs * .32, WHITE);
+    if (r.hoch) { g.save(); g.translate(w / 2, h * .065); g.rotate(sin(t * 2) * .05); const z = 1 + .06 * sin(t * 6); g.scale(z, z); text('REKORD!', 0, 0, fs * .62, hash(floor(t * 3), 5) < .5 ? '#ffd21f' : WHITE); g.restore(); }
+    else if (r.best) text('Rekord ' + r.best, w / 2, h * .055, fs * .3, '#d5e6ff');
+    g.globalAlpha = 1;
+  }
+  g.restore();
+}
+
+export default { anker: { name: 'Anker-Drop', spiel, colors: ['#2348d8', '#ff3d5a'], draw: drop } };
