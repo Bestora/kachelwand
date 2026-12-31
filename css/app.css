@@ -139,3 +139,38 @@ form { display: flex; gap: 6px; } form button { flex: none; }
 @media (max-width: 700px) { #panel .tabs button { min-height: 48px; } }
 /* Kategorie als Auswahlliste */
 select[data-group] { width: 100%; height: 48px; font-size: 17px; font-weight: 600; padding: 0 12px; }
+/* Handy als Controller: ein dunkler Kasten mit großen Tasten, geschaut wird an die Wand */
+.spieler #world, .spieler #panel, .spieler #openPanel, .spieler #toast { display: none; }
+#handy { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 12px; padding: calc(14px + var(--safe-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom)); background: var(--wall); touch-action: none; }
+#handy header { min-height: 84px; }
+#handy h1 { font: 700 30px/1.1 var(--sign); }
+#handy header p { margin-top: 6px; font-size: 17px; line-height: 1.35; font-variant-numeric: tabular-nums; }
+#handy .feld { flex: 1; min-height: 0; display: grid; place-items: center; container-type: size; transition: opacity .15s; }
+#handy .feld.aus { opacity: .35; }
+#handy footer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; min-height: 56px; }
+#handy footer.weg { visibility: hidden; }
+#handy button { border: 0; touch-action: none; }
+#handy button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+#handy .wahl { min-height: 56px; padding: 8px 12px; border-radius: 10px; background: var(--wall-2); font-weight: 600; font-size: 17px; }
+#handy .wahl:only-child, #handy .gross { grid-column: 1 / -1; }
+#handy .gross { min-height: 84px; background: var(--lamp); color: var(--ink); font: 700 26px var(--sign); }
+#handy .feld .gross { padding: 28px 30px; }
+#handy .buzzer { --s: min(92cqw, 88cqh); width: var(--s); height: var(--s); border-radius: 50%; background: var(--lamp); color: var(--ink); font: 700 calc(var(--s) * .13) var(--sign); box-shadow: 0 calc(var(--s) * .06) 0 #a8691c, 0 calc(var(--s) * .06) 0 calc(var(--s) * .04) #1a1622; transform: translateY(calc(var(--s) * -.03)); }
+#handy .buzzer.an { transform: translateY(calc(var(--s) * .02)); box-shadow: 0 calc(var(--s) * .01) 0 #a8691c, 0 calc(var(--s) * .01) 0 calc(var(--s) * .04) #1a1622; }
+#handy .lr { width: 100%; height: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+#handy .lr button { border-radius: 22px; background: var(--lamp); color: var(--ink); box-shadow: 0 10px 0 #a8691c; margin-bottom: 10px; display: grid; place-items: center; }
+#handy .lr button.an { transform: translateY(8px); box-shadow: 0 2px 0 #a8691c; }
+#handy svg { width: 72px; height: 72px; fill: currentColor; }
+#handy .kreuz { --s: min(96cqw, 96cqh); position: relative; width: var(--s); height: var(--s); }
+#handy .kreuz i { position: absolute; width: 34%; height: 34%; display: grid; place-items: center; background: var(--lamp); color: var(--ink); }
+#handy .kreuz::before { content: ""; position: absolute; inset: 33%; background: var(--lamp); }
+#handy .kreuz .hoch { left: 33%; top: 0; border-radius: 18px 18px 0 0; } #handy .kreuz .runter { left: 33%; bottom: 0; border-radius: 0 0 18px 18px; }
+#handy .kreuz .links { top: 33%; left: 0; border-radius: 18px 0 0 18px; } #handy .kreuz .rechts { top: 33%; right: 0; border-radius: 0 18px 18px 0; }
+#handy .kreuz i.an { background: #fff0d2; }
+#handy .stand { text-align: center; color: var(--lamp); }
+#handy .stand b { display: block; font: 700 min(34vw, 30vh)/1 var(--sign); font-variant-numeric: tabular-nums; }
+#handy .stand span { font-size: 20px; color: var(--soft); }
+#handy .puls { width: 96px; height: 96px; border-radius: 50%; background: var(--lamp); animation: puls 1.6s ease-in-out infinite alternate; }
+@keyframes puls { from { transform: scale(.55); opacity: .4; } }
+@media (orientation: landscape) and (max-height: 520px) { #handy header { min-height: 0; } #handy h1 { font-size: 22px; } #handy header p { font-size: 15px; margin-top: 2px; } #handy .gross { min-height: 56px; font-size: 20px; } }
+@media (prefers-reduced-motion: reduce) { #handy .puls { animation: none; } }

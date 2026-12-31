@@ -47,13 +47,13 @@ addEventListener('pagehide', write);
 document.addEventListener('visibilitychange', () => document.hidden && write());
 
 /** Jede Änderung läuft hier durch. Gleiches tag kurz hintereinander = ein Rückgängig-Schritt. */
-export function change(fn, { tag = '', what = 'all' } = {}) {
+export function change(fn, { tag = '', what = 'all', still = false } = {}) { // still: nichts zum Rückgängigmachen
   const now = Date.now();
-  if (!tag || tag !== lastTag || now - lastAt > 900) {
+  if (!still && (!tag || tag !== lastTag || now - lastAt > 900)) {
     store.undo.push(JSON.stringify(store.state));
     if (store.undo.length > 60) store.undo.shift();
   }
-  lastTag = tag; lastAt = now;
+  if (!still) { lastTag = tag; lastAt = now; }
   fn(store.state);
   clearTimeout(saveTimer);
   saveTimer = setTimeout(write, 250);

@@ -16,6 +16,11 @@ Tests: `npm test`. Lokal starten: `python3 -m http.server`.
 
 ## Motive und Grafiken
 
-**Mitspielen:** Die Flatter-Möwe lässt sich mit einem Gamepad spielen, das mit dem Gerät am Beamer gekoppelt ist (jede Knopftaste flattert, Select/Teilen beendet). Mit Tastatur: Leertaste und Escape. Spielt niemand, läuft der vorberechnete Film (`js/pad.js`, `js/visuals/spiel_flatter.js`).
+**Mitspielen:** Spiele mit `spiel` in ihrem Eintrag lassen sich spielen: mit einem Gamepad oder der Tastatur am Gerät am Beamer, oder mit dem Handy über den QR-Code im Bild. Das Handy zeigt nur Tasten, gespielt wird an der Wand. Je Fläche einstellbar unter „Fläche“. Spielt niemand, läuft der vorberechnete Film.
+
+- `js/spiel.js` verwaltet die gespielte Runde, `js/pad.js` sammelt alle Eingaben, `js/leitung.js` entscheidet, welche Fläche gespielt wird und wohin die Playlist springt.
+- `js/mitspieler.js` (Wand) und `js/handy.js` (Handy): Wer scannt, stellt sich an; nach jeder Runde ist der Nächste dran. Der Code im Link kann nur Spieltasten senden und wechselt täglich. Tasten laufen direkt per WebRTC, sonst über die Relays.
+- Tastatur: Leertaste und Pfeile, N = nächstes Spiel, P = Playlist weiter, Escape = beenden. Gamepad: unten/rechts/oben im Tastenkreuz, Select beendet.
+- `js/vendor/uqr.js` ist [uqr](https://github.com/unjs/uqr) (MIT).
 
 Eigene Motive liegen in `js/visuals/`. Der Leuchtturm ist Kalkgrund in der Flensburger Förde, das Vorbild der Rakete im Vereinslogo. Die 40C3-Motive folgen dem [offiziellen Styleguide](https://events.ccc.de/congress/2026/infos/styleguide/) (CC0). Die Grafiken in `assets/ctfl/` und der Schriftzug stammen vom Chaostreff Flensburg / CCC Flensburg e. V.: [website](https://github.com/chaostreff-flensburg/website) und [digital-signage](https://github.com/chaostreff-flensburg/digital-signage) (MIT). Im Schriftzug ist das „e“ zur besseren Lesbarkeit weiter geöffnet als im Original. Die Rakede und das Hacks-on-the-Beach-Logo stammen von [hotb.c3fl.de](https://hotb.c3fl.de/de/). Das Schwammhirn kommt aus [badge-schwammintelligenz](https://github.com/chaostreff-flensburg/badge-schwammintelligenz). `js/vendor/secp256k1.js` ist [noble-secp256k1](https://github.com/paulmillr/noble-secp256k1) (MIT).

@@ -62,3 +62,18 @@ test('Flatter-Möwe: wer nichts drückt, landet im Wasser', () => {
   const r = neueRunde(3); for (let i = 0; i < 600; i++) schritt(r, false);
   assert.ok(r.tot > 1 && r.tot < 3 && r.nass);
 });
+const pad = await import('../js/pad.js');
+const { spielbar } = await import('../js/spiel.js');
+test('Mitspielen: starten, sperren, nochmal, zurück zum Film', () => {
+  const s = spielbar({ name: 'test', tasten: 'lr', neu: () => ({ tau: 0, tot: 0, total: 0 }), schritt: (r, e) => { r.tau += 1 / 60; if (e.richtung) r.total++; if (!r.tot && r.tau > 1) r.tot = r.tau; } });
+  let t = 100; const bild = (n = 1, mit = true) => { let r; for (let i = 0; i < n; i++) r = s.mitspielen(t += 1 / 60, { mit }); return r; };
+  const schnell = (n) => { for (let i = 0; i < n; i++) s.mitspielen(t += 1 / 120, { mit: true }); };
+  const druck = (k) => { pad.eingang(k, true, 'handy'); pad.eingang(k, false, 'handy'); };
+  druck('a'); assert.equal(bild(1, false), null, 'ohne Erlaubnis kein Spiel');
+  const r = bild(); assert.ok(r, 'Druck startet');
+  druck('links'); bild(3); assert.equal(r.total, 1, 'ein Druck zählt genau einmal');
+  for (let i = 0; i < 6; i++) { druck('rechts'); schnell(3); } assert.equal(r.total, 7, 'auch bei 120 Hz geht kein Druck verloren');
+  bild(70); assert.ok(r.tot && r.hoch); druck('a'); assert.equal(bild(), r, 'kurz nach dem Ende gesperrt');
+  bild(80); druck('rechts'); assert.equal(bild(), r, 'Richtung startet nicht neu'); druck('a'); assert.notEqual(bild(), r, 'Hauptknopf startet neu');
+  bild(60 * 20); assert.equal(bild(), null, 'danach läuft wieder der Film');
+});

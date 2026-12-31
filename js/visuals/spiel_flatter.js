@@ -1,7 +1,7 @@
 // Flatter-Möwe: eine dicke Möwe hüpft durch Hafenlücken. Jede Runde wird einmal aus hash() vorausberechnet,
 // die Lücken legen sich um die geflogene Bahn. So passt es immer knapp, und jedes Gerät zeigt dasselbe Bild.
 import { TAU, fill, hash, rgb } from './kit.js';
-import * as pad from '../pad.js';
+import { spielbar } from '../spiel.js';
 
 const INK = '#0b0d1c', WHITE = '#ffffff', FONT = '"DIN Alternate", "Avenir Next", system-ui, sans-serif';
 const { sin, cos, abs, min, max, floor, round, PI, exp, ceil } = Math;
@@ -79,15 +79,10 @@ function play(n) {
 }
 
 /* ---------- Mitspielen: eine Runde, die live gerechnet wird. Sie sieht für die Grafik aus wie ein fertiger Film ---------- */
-const NIE = 1e9, DL = 4.7, DAUER = { gross: 5, klein: 6.5, rakete: 4, schwarm: 7 }, BEST = 'kachelwand.flatter.rekord';
-let live = null, zuletzt = -1;
-const rekord = () => { try { return +localStorage.getItem(BEST) || 0; } catch { return 0; } };
-/** Läuft gerade eine gespielte Runde? Dann zeichnet die Wand schneller und wechselt das Motiv nicht. */
-export const spielt = () => !!live && abs((Date.now() % 86400000) / 1000 - zuletzt) < 1.5;
-export const stand = () => live;
+const NIE = 1e9, DL = 4.7, DAUER = { gross: 5, klein: 6.5, rakete: 4, schwarm: 7 };
 
 export function neueRunde(n) {
-  const r = { n, live: true, tau: 0, rest: 0, x: 0, y: FLOAT, v: 0, flap: 9, z: 1, k: -1, mitte: 3.5, extra: 4, art: floor(hash(n, 1) * 4), schutz: 0, tot: 0, best: rekord(), total: 0, tc: NIE, xc: LB, yc: 0, end: -1, obs: [], segs: [], items: [], ev: [], score: [], X: [], Y: [], W: [], F: [], rate: [] };
+  const r = { n, live: true, tau: 0, x: 0, y: FLOAT, v: 0, flap: 9, z: 1, k: -1, mitte: 3.5, extra: 4, art: floor(hash(n, 1) * 4), schutz: 0, tot: 0, best: 0, total: 0, tc: NIE, xc: LB, yc: 0, end: -1, obs: [], segs: [], items: [], ev: [], score: [], X: [], Y: [], W: [], F: [], rate: [] };
   r.size = () => r.z;
   r.path = (px) => { let lo = 0, hi = r.end; while (lo < hi) { const q = (lo + hi) >> 1; if (r.X[q] < px) lo = q + 1; else hi = q; } return r.Y[lo]; };
   schritt(r, false); return r;
@@ -128,18 +123,9 @@ export function schritt(r, druck) {
   if (r.y > SEA - .22) { if (r.schutz > tau) { r.v = -5; r.y = SEA - .23; } else aus(r, true); }
 }
 function aus(r, nass) {
-  r.tot = r.tau; r.nass = nass; r.xc = r.x; r.yc = r.y; r.tc = nass ? r.tau - 2.755 : r.tau; r.hoch = r.total > r.best; const s = modus(r); if (s) s.t1 = r.tau;
-  if (r.hoch) try { localStorage.setItem(BEST, r.total); } catch { /* dann eben ohne Rekord */ }
+  r.tot = r.tau; r.nass = nass; r.xc = r.x; r.yc = r.y; r.tc = nass ? r.tau - 2.755 : r.tau; const s = modus(r); if (s) s.t1 = r.tau;
 }
-/** Einmal je Bild: Eingabe holen, weiterrechnen. Liefert die gespielte Runde oder null (dann läuft der Film). */
-function mitspielen(t) {
-  if (t === zuletzt) return live; const dt = clamp(t - zuletzt, 0, .1); zuletzt = t;
-  const weg = pad.abbruch(), druck = pad.gedrueckt();
-  if (live && (weg || (live.tot && live.tau - live.tot > 14))) live = null;
-  if (druck && !weg && (!live || (live.tot && live.tau - live.tot > 1.1))) { live = neueRunde(1000 + floor(Math.random() * 1e6)); return live; }
-  if (live) { live.rest += dt; let d = druck; while (live.rest >= DT) { live.rest -= DT; schritt(live, d); d = false; } }
-  return live;
-}
+const spiel = spielbar({ name: 'flatter', tasten: 'a', knopf: 'Flattern', neu: neueRunde, schritt: (r, ein) => schritt(r, ein.druck) });
 
 /* ---------- Grafik, alles in Möweneinheiten ---------- */
 let g, LW = .05, T = 0;
@@ -282,12 +268,12 @@ function sky(a) {
   ];
 }
 
-function draw(ctx, w, h, t, [a, b], st) {
+function draw(ctx, w, h, t, [a, b], st, item) {
   g = ctx; T = t; const u = min(w / 5, h / 7.9), wu = w / u, hu = h / u, gx = wu * .285, oy = (hu - 7.9) * .42 + .05;
   LW = max(.05, 1 / u); const xl = -gx, xr = wu - gx, yt = -oy, yb = hu - oy;
   const size0 = `${w}/${h}/${b}`; if (st.size !== size0) { st.size = size0; st.cache = new Map(); } cache = st.cache; U = u * g.getTransform().a;
   const R_ = st.runs || (st.runs = new Map()), run = (n) => { if (!R_.has(n)) R_.set(n, play(n)); return R_.get(n); };
-  const lv = mitspielen(t), n = lv ? lv.n % 60 : floor(t / R), tau = lv ? lv.tau : t - n * R, me = lv || run(n), prev = lv ? null : run(n - 1), nxt = lv ? null : run(n + 1);
+  const lv = spiel.mitspielen(t, item), n = lv ? lv.n % 60 : floor(t / R), tau = lv ? lv.tau : t - n * R, me = lv || run(n), prev = lv ? null : run(n - 1), nxt = lv ? null : run(n + 1);
   if (R_.size > 24) for (const q of R_.keys()) if (q < floor(t / R / SET) * SET - 1) R_.delete(q);
   if (!lv) for (let i = floor(n / SET) * SET; i < n; i++) if (!R_.has(i)) { run(i); break; } // eine Vorrunde je Bild
   const isBest = (q) => { if (q.live) return q.hoch; for (let i = floor(q.n / SET) * SET; i < q.n; i++) if (run(i).total >= q.total) return false; return true; };
@@ -428,11 +414,8 @@ function draw(ctx, w, h, t, [a, b], st) {
   if (dead && q > 2.9) board(me, back((q - 2.9) / .4)); else if (lv) say('LOS!', yt + (hu > 8.5 ? 2.9 : 2.3), 1.35, WHITE, back((tau - .3) / .3) * (1 - ease((tau - 1.2) / .3))); else if (tau < 1.2) board(prev, 1 - ease((tau - .7) / .4));
   let pts = 0, hop = 9; for (const [at_, p] of me.score) { if (at_ > tau) break; pts += p; hop = tau - at_; } if (tau < 1 && prev) pts += round(prev.total * (1 - ease(tau)));
   const z = hop < .5 ? 1 + .16 * exp(-hop * 9) : 1; at(mid, yt + .82, 0, z, z, () => sprite('z' + pts, -2, -.85, 4, 1.7, () => { g.textAlign = 'center'; g.textBaseline = 'middle'; text(String(pts), 0, 0, 1.15, WHITE, .26); }));
-  // Aufforderung zum Mitspielen und Rekord
-  const knopf = pad.taste();
   if (lv) { if (lv.best && tau > 1.5 && !lv.tot) sprite('r' + max(lv.best, lv.total), mid - 3, yt + 1.42, 6, .7, () => { g.textAlign = 'center'; g.textBaseline = 'middle'; text('REKORD ' + max(lv.best, lv.total), mid, yt + 1.75, .42, lv.total > lv.best ? '#ffd21f' : '#d5e6ff', .28); }); }
-  if (knopf && (!lv || (lv.tot && tau - lv.tot > 1.1))) say(knopf + (lv ? ' = NOCHMAL' : ' = MITSPIELEN'), yb - .5, .66, '#ffd21f', .95 + .05 * sin(t * 4));
   g.restore();
 }
 
-export default { flatter: { name: 'Flatter-Möwe', spielbar: true, colors: ['#1fa8ff', '#ff2f6e'], draw } };
+export default { flatter: { name: 'Flatter-Möwe', spiel, colors: ['#1fa8ff', '#ff2f6e'], draw } };

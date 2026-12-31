@@ -2,7 +2,7 @@ import { store, current, change, emit } from './store.js';
 import { homography, project, toCss, isConvex, baseSize, tileRects, itemFor, allItems } from './geometry.js';
 import { createLayer, fitLayer } from './content.js';
 import { visualFor, paint, colorsOf, timerRuns } from './visuals.js';
-import { spielt } from './visuals/spiel_flatter.js';
+import { leiten, spielt, haelt, laeuftAuf, zeichneHinweise } from './leitung.js';
 import { abfragen } from './pad.js';
 
 const stage = document.getElementById('stage');
@@ -97,17 +97,20 @@ let lastDraw = 0;
 export function tick(ms) {
   requestAnimationFrame(tick);
   abfragen();
-  const spiel = spielt(); // beim Mitspielen volle Bildrate
-  if (ms - lastDraw < (spiel ? 12 : 30)) return;
+  if (ms - lastDraw < (spielt() ? 12 : 30)) return; // beim Mitspielen volle Bildrate
   lastDraw = ms;
   const t = (Date.now() % 86400000) / 1000;
+  leiten(views);
   for (const s of store.state.surfaces) {
     const v = views.get(s.id);
     if (!v) continue;
-    if (v.since === undefined || v.at !== s.at) { v.since = t; v.at = s.at; }
-    if (spiel && v.slots.some((x) => x.src === 'flatter')) v.since += t - v.seen; // Motivwechsel wartet, bis die Runde vorbei ist
+    const at = s.at + '/' + (s.los || 0);
+    if (v.since === undefined || v.at !== at) { v.since = t; v.at = at; }
+    if (t < v.seen - 3600) v.since -= 86400; // Mitternacht (UTC): die Uhr springt auf 0, der Wechsel soll weiterlaufen
+    if (haelt(s)) v.since = Math.min(t, v.since + Math.abs(t - v.seen)); // Motivwechsel wartet, bis die Runde vorbei ist
     v.seen = t;
     const step = s.every > 0 ? Math.floor(Math.max(0, t - v.since) / s.every) : 0;
+    v.step = step;
     const drawn = new Map(); // gleiches Muster nur einmal rechnen, dann kopieren
     for (const slot of v.slots) {
       const item = itemFor(s, slot.c, slot.r, step);
@@ -120,7 +123,9 @@ export function tick(ms) {
       const source = drawn.get(item.id);
       if (source) { g.drawImage(source, 0, 0, canvas.width, canvas.height); continue; }
       if (!v.states.has(key)) v.states.set(key, {});
-      paint(visualFor(item), g, canvas.width, canvas.height, t, colorsOf(item), v.states.get(key), item.start !== undefined && !timerRuns(item) ? { ...item, start: undefined } : item);
+      const mit = slot.src && laeuftAuf(s, slot.src);
+      paint(visualFor(item), g, canvas.width, canvas.height, t, colorsOf(item), v.states.get(key), mit ? { ...item, mit } : item.start !== undefined && !timerRuns(item) ? { ...item, start: undefined } : item);
+      if (slot.src) zeichneHinweise(g, canvas.width, canvas.height, t, s, slot.src);
       drawn.set(item.id, canvas);
     }
   }

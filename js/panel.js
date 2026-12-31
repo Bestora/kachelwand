@@ -4,6 +4,7 @@ import { resolveUrl } from './content.js';
 import { SCENES, applyScene, visualItem } from './scenes.js';
 import { ui, layoutAll } from './stage.js';
 import { allItems } from './geometry.js';
+import { modus, spielVon } from './leitung.js';
 
 const panel = document.getElementById('panel');
 const file = document.getElementById('file');
@@ -125,7 +126,8 @@ const view = {
   items: (s) => `<section><form data-form="url"><input type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" name="url" placeholder="Link: Bild, GIF, Video, YouTube" aria-label="Link zu Bild, GIF, Video oder YouTube"><button>Hinzufügen</button></form>
     <div class="btns">${ui.remote ? '' : '<button type="button" data-act="file">Vom iPad wählen</button>'}<button type="button" data-act="text">Laufschrift hinzufügen</button></div></section>
     <section><h2>Läuft auf „${esc(s.name)}“</h2>${s.items.length ? `<ol class="items">${s.items.map((i, k) => itemRow(i, k, s)).join('')}</ol>` : '<p>Noch leer. Füge oben einen Link hinzu oder wähle ein Motiv.</p>'}
-    ${s.items.length > 1 ? slider('Wechsel alle', 'every', s.every, 0, 120, 1, FORMAT.every(s.every)) : ''}</section>
+    ${s.items.length > 1 ? slider('Wechsel alle', 'every', s.every, 0, 120, 1, FORMAT.every(s.every)) : ''}
+    ${s.items.length > 1 ? `<div class="btns">${s.items.some(spielVon) ? '<button type="button" data-act="naechstesSpiel">Nächstes Spiel</button>' : ''}<button type="button" data-act="weiter">${s.every > 0 ? 'Playlist weiter' : 'Nächstes Motiv'}</button></div>` : ''}</section>
     ${s.pool?.length ? `<section><h2>Auf einzelnen Kacheln</h2><ol class="items">${s.pool.map((i) => itemRow(i, 0, { items: [i] })).join('')}</ol></section>` : ''}`,
   tiles: (s) => `<section>${stepper('Spalten', 'cols', s.cols)}${stepper('Reihen', 'rows', s.rows)}
     ${s.cols > 1 ? slider('Fuge senkrecht', 'gapX', s.gapX, 0, .5, .005, FORMAT.gapX(s.gapX)) : ''}
@@ -133,6 +135,8 @@ const view = {
     ${s.cols * s.rows > 1 ? `<h3>Motive auf die Kacheln verteilen</h3>${seg('spread', s.spread, [['span', 'Über alle'], ['same', 'Alle gleich'], ['columns', 'Spalten'], ['checker', 'Schach']])}` : ''}</section>`,
   area: (s) => `<section><label class="row"><span>Name</span><input type="text" data-name value="${esc(s.name)}"></label>
     ${slider('Helligkeit', 'light', s.light, 0, 1, .01, FORMAT.light(s.light))}
+    <h3>Spiele auf dieser Fläche</h3>${seg('play', modus(s), [['aus', 'Nur Film'], ['an', 'Controller'], ['handy', 'Controller und Handy']])}
+    <p>${{ aus: 'Spiele laufen von selbst, niemand kann eingreifen.', an: 'Spielbar mit einem Controller oder der Tastatur am Beamer-Gerät.', handy: 'Dazu zeigt das Spiel einen QR-Code. Wer ihn scannt, spielt mit dem Handy.' }[modus(s)]}</p>
     <h3>Echtes Seitenverhältnis</h3>${seg('aspect', s.aspect, [[0, 'Auto'], [16 / 9, '16:9'], [4 / 3, '4:3'], [1, '1:1'], [9 / 16, '9:16']])}
     <div class="btns"><button type="button" data-act="copy">Duplizieren</button><button type="button" data-act="front">Nach oben legen</button><button type="button" data-act="removeSurface">Löschen</button></div>${ui.remote && wallPick(ui.remote) ? `<h3>Gesteuerte Wand</h3>${wallPick(ui.remote)}` : ''}</section>`,
 };
@@ -238,6 +242,8 @@ Object.assign(acts, {
   }),
   timerStart: () => change(() => { const i = item(); i.startedAt = Date.now(); i.start = (i.startedAt % 86400000) / 1000; }),
   timerStop: () => change(() => { delete item().start; delete item().startedAt; }),
+  naechstesSpiel: () => { ui.springen(current().id, 'spiel'); toast('Nächstes Spiel', 1500); },
+  weiter: () => { ui.springen(current().id, 'playlist'); toast('Nächstes Motiv', 1500); },
   cellsNone: () => { ui.cells.clear(); layoutAll(); render(); },
   cellsOff: () => { change(() => setCells(current(), 'off')); acts.cellsNone(); },
   cellsReset: () => { change(() => setCells(current(), null)); acts.cellsNone(); },
@@ -276,7 +282,7 @@ export function initPanel() {
     } else if (d.visual) {
       const s = current(), it = visualItem(d.visual, arrowDir);
       if (VISUALS[d.visual].text) toast('Text und Farben änderst du unter „Inhalt“.');
-      if (VISUALS[d.visual].spielbar) toast('Mitspielen: Controller mit dem Beamer-Gerät koppeln und A drücken.', 4000);
+      if (VISUALS[d.visual].spiel) toast(modus(s) === 'aus' ? 'Läuft als Film. Mitspielen schaltest du unter „Fläche“ ein.' : 'Mitspielen: QR-Code an der Wand scannen oder am Controller A drücken.', 4000);
       if (VISUALS[d.visual].timer) toast('Den Countdown startest du unter „Inhalt“.');
       if (add || ui.cells.size) { addItem(it); openItem = null; }
       else change(() => { s.items = [it]; s.at = 0; s.cells = {}; s.pool = []; });

@@ -3,6 +3,7 @@ import { store, adopt } from './store.js';
 import { ui, layoutAll } from './stage.js';
 import { render } from './panel.js';
 import { remoteLink } from './link.js';
+import { mitspieler } from './leitung.js';
 
 const PIN = 'kachelwand.wall';
 
@@ -27,7 +28,7 @@ export async function startRemote(secret, toast) {
   };
 
   const take = (w) => {
-    r.size = w.size; r.show = w.show;
+    r.size = w.size; r.show = w.show; mitspieler.link = w.spiel || '';
     known = JSON.stringify(w.state);
     adopt(structuredClone(w.state));
   };
@@ -49,6 +50,8 @@ export async function startRemote(secret, toast) {
   const queue = () => { editedAt = Date.now(); timer ??= setTimeout(push, 90); };
 
   r.sync = queue;
+  // Weiterblättern macht die Wand selbst, denn nur sie weiß, welches Motiv gerade läuft. Der neue Stand kommt zurück.
+  ui.springen = (id, was) => link.command(r.active, { kind: 'springen', id, was });
 
   store.listeners.add(() => { if (r.active && JSON.stringify(store.state) !== known) queue(); });
   ui.start = () => { r.show = !r.show; want = { show: r.show, at: Date.now() }; queue(); render(); };

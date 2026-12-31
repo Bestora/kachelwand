@@ -2,13 +2,15 @@ import { store, dropUnusedFiles, adopt } from './store.js';
 import { ui, layoutAll, tick, initGestures } from './stage.js';
 import { render, initPanel, toast } from './panel.js';
 import { VERSION } from './version.js';
-import { wallLink } from './link.js';
+import { wallLink, neuerCode } from './link.js';
 import { startRemote } from './remote.js';
 import { youtubeStuck } from './youtube.js';
 import { starten } from './pad.js';
-import { spielt } from './visuals/spiel_flatter.js';
+import { spielt, springen, mitspieler } from './leitung.js';
+import { startHandy } from './handy.js';
+import { oeffnen, nachricht } from './mitspieler.js';
 
-const secret = new URLSearchParams(location.hash.slice(1)).get('fern');
+const ziel = new URLSearchParams(location.hash.slice(1)), secret = ziel.get('fern'), spielCode = ziel.get('spiel');
 
 const body = document.body;
 const SHOW = 'kachelwand.show';
@@ -65,6 +67,11 @@ document.addEventListener('visibilitychange', () => {
   document.querySelectorAll('video').forEach((v) => v.play().catch(() => {}));
 });
 
+ui.springen = springen;
+if (spielCode) startHandy(spielCode);
+else startApp();
+
+function startApp() {
 store.listeners.add((what) => { layoutAll(); if (what === 'all' && !ui.show) render(); });
 initGestures();
 initPanel();
@@ -79,6 +86,13 @@ else {
   navigator.storage?.persist?.().catch(() => {});
   startWall().catch(() => { ui.link = 'Fernsteuerung: geht in diesem Browser nicht'; render(); });
 }
+}
+
+/** Code für die Mitspielenden. Gilt einen Tag, damit niemand noch Wochen später von zu Hause drückt. */
+function codeFuerHeute() {
+  try { const c = JSON.parse(localStorage.getItem('kachelwand.spiel')); if (Date.now() - c.at < 86400000) return c.code; } catch { /* noch keiner da */ }
+  const code = neuerCode(); localStorage.setItem('kachelwand.spiel', JSON.stringify({ code, at: Date.now() })); return code;
+}
 
 async function startWall() {
   let applied = 0, known = JSON.stringify(store.state), timer;
@@ -89,11 +103,14 @@ async function startWall() {
   };
   status(false);
   let online = false;
+  const code = codeFuerHeute(), spielUrl = new URL('./', top.location.href).href + '#spiel=' + code;
   link = await wallLink({
-    onState: (on) => { online = on; status(on); },
-    describe: (full) => ({ size: [innerWidth, innerHeight], show: ui.show, device: ipad ? 'iPad' : 'Browser', version: VERSION, applied, stuck: youtubeStuck(), ...(full && { state: store.state }) }),
+    code, onSpiel: nachricht,
+    onState: (on) => { online = on; mitspieler.link = on ? spielUrl : ''; status(on); },
+    describe: (full) => ({ size: [innerWidth, innerHeight], show: ui.show, device: ipad ? 'iPad' : 'Browser', version: VERSION, applied, stuck: youtubeStuck(), spiel: mitspieler.link, ...(full && { state: store.state }) }),
     onCommand: (cmd) => {
       if (cmd.kind === 'reload') return location.reload();
+      if (cmd.kind === 'springen') return void springen(cmd.id, cmd.was);
       if (cmd.kind !== 'state' || cmd.ts <= applied || !Array.isArray(cmd.state?.surfaces)) return;
       applied = cmd.ts;
       known = JSON.stringify(cmd.state);
@@ -104,6 +121,7 @@ async function startWall() {
     },
   });
   status(online);
+  oeffnen(link.spiel);
   store.listeners.add(() => {
     if (JSON.stringify(store.state) === known) return;
     clearTimeout(timer);
@@ -119,10 +137,10 @@ const sw = navigator.serviceWorker;
 let registration = null, updated = false;
 const hadWorker = !!sw?.controller;
 sw?.addEventListener('controllerchange', () => { if (hadWorker) updated = true; });
-sw?.register('sw.js', { updateViaCache: 'none' }).then((r) => { registration = r; }).catch(() => {});
+if (!spielCode) sw?.register('sw.js', { updateViaCache: 'none' }).then((r) => { registration = r; }).catch(() => {});
 // Eigene Adresse je Neustart, damit auch Kiosk-Apps ohne Service Worker nichts Altes aus dem Zwischenspeicher holen
 const restart = () => location.replace('app.html?t=' + Date.now() + location.hash);
-setInterval(async () => {
+if (!spielCode) setInterval(async () => {
   const busy = spielt() || (!ui.show && Date.now() - lastTouch < 60000); // nie mitten in einer Runde neu laden
   if (updated && !busy) return restart();
   try {

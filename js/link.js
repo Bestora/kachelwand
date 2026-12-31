@@ -42,7 +42,22 @@ function open(topics, onMessage, onState) {
   return (topic, msg, kind) => relays.forEach((r) => r.send(topic, JSON.stringify(msg), kind));
 }
 
-export async function wallLink({ onCommand, onState, describe }) {
+/** Zugang für Mitspielende: eigener Schlüssel aus dem QR-Code, der nur Spieltasten senden kann, nie die Wand steuern. */
+async function spielZugang(code) {
+  const hash = async (s) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+  const id = Array.from((await hash('id ' + code)).slice(0, 8), (v) => v.toString(16).padStart(2, '0')).join('');
+  return { rein: `${CHANNEL}/p/${id}`, raus: `${CHANNEL}/q/${id}`, key: await crypto.subtle.importKey('raw', await hash('key ' + code), 'AES-GCM', false, ['encrypt', 'decrypt']) };
+}
+export const neuerCode = () => b64(crypto.getRandomValues(new Uint8Array(12))).replaceAll('+', '-').replaceAll('/', '_');
+
+/** Seite des Handys */
+export async function spielLink(code, { onMessage, onState }) {
+  const z = await spielZugang(code);
+  const send = open([z.raus], async (topic, msg) => { const m = await unseal(z.key, 'handy', msg); if (m) onMessage(m); }, onState);
+  return async (msg, kind) => send(z.rein, await seal(z.key, 'wand', msg), kind);
+}
+
+export async function wallLink({ onCommand, onState, describe, code, onSpiel }) {
   let me = JSON.parse(localStorage.getItem('kachelwand.key') || 'null');
   if (!me) {
     const pair = await crypto.subtle.generateKey(EC, true, ['deriveKey']);
@@ -52,17 +67,19 @@ export async function wallLink({ onCommand, onState, describe }) {
   const pub = { x: me.x, y: me.y }, id = wallId(pub);
   const key = await shared(await importPriv(me), REMOTE_PUB);
   let last = 0;
+  const z = await spielZugang(code);
   const report = async (kind) => send(`${CHANNEL}/w`, { pub, ...(await seal(key, 'remote', { kind, ...describe(kind === 'state') })) }, kind);
-  const send = open([`${CHANNEL}/ping`, `${CHANNEL}/r/${id}`], async (topic, msg) => {
+  const send = open([`${CHANNEL}/ping`, `${CHANNEL}/r/${id}`, z.rein], async (topic, msg) => {
     if (topic.endsWith('/ping')) {
       if (Date.now() - last > 1000) { last = Date.now(); await report('state'); }
       return;
     }
+    if (topic === z.rein) { const m = await unseal(z.key, 'wand', msg); if (m) onSpiel(m); return; }
     const cmd = await unseal(key, 'wall', msg);
     if (cmd) onCommand(cmd);
   }, (on) => { onState(on); if (on) report('state'); });
   setInterval(() => report('alive'), 15000);
-  return { id, report };
+  return { id, report, spiel: async (msg, kind) => send(z.raus, await seal(z.key, 'handy', msg), kind) };
 }
 
 export async function remoteLink(secret, { onWall, onState }) {
