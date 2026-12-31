@@ -18,6 +18,7 @@ Tests: `npm test`. Lokal starten: `python3 -m http.server`.
 
 **Mitspielen:** Spiele mit `spiel` in ihrem Eintrag lassen sich spielen: mit einem Gamepad oder der Tastatur am Gerät am Beamer, oder mit dem Handy über den QR-Code im Bild. Das Handy zeigt nur Tasten, gespielt wird an der Wand. Je Fläche einstellbar unter „Fläche“. Spielt niemand, läuft der vorberechnete Film.
 
+- Alle neun Spiele der Kategorie sind spielbar, die Szene „Spielhalle“ enthält sie als Playlist.
 - `js/spiel.js` verwaltet die gespielte Runde, `js/pad.js` sammelt alle Eingaben, `js/leitung.js` entscheidet, welche Fläche gespielt wird und wohin die Playlist springt.
 - `js/mitspieler.js` (Wand) und `js/handy.js` (Handy): Wer scannt, stellt sich an; nach jeder Runde ist der Nächste dran. Der Code im Link kann nur Spieltasten senden und wechselt täglich. Tasten laufen direkt per WebRTC, sonst über die Relays.
 - Tastatur: Leertaste und Pfeile, N = nächstes Spiel, P = Playlist weiter, Escape = beenden. Gamepad: unten/rechts/oben im Tastenkreuz, Select beendet.
