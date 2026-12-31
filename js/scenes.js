@@ -3,7 +3,7 @@ import { VISUALS } from './visuals.js';
 import { makeItem } from './store.js';
 
 export const SCENES = {
-  spielhalle: { name: 'Spielhalle zum Mitspielen', flat: ['flatter', 'stapel', 'runner', 'labyrinth', 'strudel', 'schwarm', 'anker'], tiles: ['spielqr'], spread: 'same', every: 40 },
+  spielhalle: { name: 'Spielhalle zum Mitspielen', flat: ['flatter', 'stapel', 'runner', 'labyrinth', 'strudel', 'schwarm', 'anker', 'presse'], tiles: ['spielqr'], spread: 'same', every: 40 },
   club: { name: 'Chaos Computer Club Flensburg', flat: ['clname'], tiles: ['clbeach', 'clpunkte', 'clfeuer', 'clkurz', 'clqualle', 'clopen'], spread: 'columns', every: 25 },
   clubspass: { name: 'CCC Flensburg: Werkstatt', flat: ['clwellen'], tiles: ['clloeten', 'cldruck', 'clrolle', 'cleinhorn', 'cltage', 'clpavillon'], spread: 'columns', every: 30 },
   congress: { name: '40C3', flat: ['c3kurs'], tiles: ['c3logo', 'c3buerger', 'c3rohrpost', 'c3zeitreise'], spread: 'columns', every: 25 },

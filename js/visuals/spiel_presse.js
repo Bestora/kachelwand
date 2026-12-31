@@ -1,7 +1,9 @@
 // Werft-Presse: Eine Hydraulikpresse mit Gesicht drückt am Förderband alles platt. Meistens.
-// Jedes Ding j hat seine eigene Uhr f = t - j * D (0 = Band fährt an); alles folgt allein daraus.
+// Film: Jedes Ding j hat seine eigene Uhr f = t - j * D (0 = Band fährt an); alles folgt allein daraus.
+// Mitgespielt (ganz unten): Das Band läuft durch, jeder Druck lässt die Presse fallen.
 import { TAU, fill, mix, hash } from './kit.js';
 import { kalkgrund } from './kalkgrund.js';
+import { spielbar } from '../spiel.js';
 
 const INK = '#0b0d1c', WHITE = '#ffffff', GOLD = '#ffd21f', STEEL = '#b9c7d6', FONT = '"DIN Alternate", "Avenir Next", system-ui, sans-serif';
 const { sin, cos, abs, min, max, floor, exp, sqrt, PI } = Math;
@@ -313,11 +315,11 @@ function hall(w, h, a, U, cx, by, lw, high) {
 }
 
 /** Unbewegtes im Vordergrund als ein Bild: oben Querbalken mit Zylinder, unten Sockel mit Manometer */
-function frame(w, h, b, U, cx, by, lw, { steel, beam, py, ph, pw, rG, gx, gy, x1, x2, sw, sy }) {
+function frame(w, h, b, U, cx, by, lw, { steel, beam, py, ph, pw, rG, gx, gy, x1, x2, sw, sy, ohne }) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), n = pen(g, cx, by, U, lw), P = pen(g, cx, py, U, lw);
   g.lineJoin = g.lineCap = 'round';
   n.S(steel, () => n.B(0, beam - .06, .52, .2)); n.S(b, () => n.B(0, beam + .06, 2.02, .34));
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = WHITE; g.font = `700 ${U * .19}px ${FONT}`; g.fillText('Wi maakt platt', ...n.p(0, beam + .225));
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = WHITE; g.font = `700 ${U * .19}px ${FONT}`; if (!ohne) g.fillText('Wi maakt platt', ...n.p(0, beam + .225)); // beim Mitspielen stehen dort die Punkte
   for (const s of [-1, 1]) for (const y of [.15, .31]) n.S(GOLD, () => n.E(s * .92, beam + y, .025), .5);
   n.S(steel, () => n.B(0, beam + .4, .6, 1.4)); for (let i = 0; i < 5; i++) n.S(b, () => n.B(0, beam + .52 + i * .24, .68, .09), .8);
   P.S(steel, () => P.B(0, -ph / U - .1, pw / U + .1, ph / U + .1)); P.S(b, () => P.B(0, -.06, pw / U + .1, .06), .8);
@@ -327,7 +329,53 @@ function frame(w, h, b, U, cx, by, lw, { steel, beam, py, ph, pw, rG, gx, gy, x1
   return c;
 }
 
-function press(g, w, h, t, [a, b], st) {
+/** Förderband, off = zurückgelegter Weg in Ding-Einheiten */
+function band(g, n, w, h, U, cx, by, off) {
+  const wide = cx / U + .3;
+  g.save(); g.beginPath(); g.rect(0, by - U * .1, w, U * .4); g.clip();
+  n.S('#5d6b86', () => n.B(0, -.07, wide * 2, .13)); n.S('#2c3553', () => n.B(0, -.22, wide * 2, .15));
+  g.fillStyle = '#46536f'; g.beginPath(); for (let x = -floor(wide / .19) * .19 - .19 - (off % .19); x < wide; x += .19) { const [X, Y] = n.p(x, .06); g.moveTo(X, Y); g.lineTo(X + U * .06, Y); g.lineTo(X + U * .045, Y + U * .125); g.lineTo(X - U * .02, Y + U * .125); } g.fill();
+  g.fillStyle = GOLD; for (let x = -floor(wide / .38) * .38 - .38 - (off % .38); x < wide; x += .38) { const [X, Y] = n.p(x, -.11); g.fillRect(X, Y, U * .19, U * .055); }
+  g.restore();
+}
+
+function kolben(g, n, t, jx, H, hh, R, beam) {
+  for (const s of [-1, 1]) g.lineCap = 'butt', n.T(INK, 3.2, () => { n.M(s * .5, beam + .1); n.C(s * (.95 + .1 * sin(t * 2)), beam - .15, s * (.95 - .2 * clamp((R - H) / R)), H + hh + .1, s * .52, H + hh * .7); }), g.lineCap = 'round';
+  n.S('#e9f1f8', () => n.B(jx, H + hh - .03, .3, max(.1, beam - H - hh + .1))); n.S(STEEL, () => n.B(jx + .08, H + hh, .1, max(.05, beam - H - hh)), 0);
+}
+/** Pressenkopf mit Gesicht; liefert Y(v) = Höhe im gestauchten Kopf */
+function stempel(g, up, { b, hw, hh, sq, k, goo, gooC, glee, strain, evil, lost, px, blink, hurt, pf, fall }) {
+  if (goo) for (let i = 0; i < 6; i++) { const x = (-.5 + i * .2) * hw, l = (.08 + .2 * hash(k, i)) * goo; up.S(gooC, () => { up.M(x - .07, .02); up.L(x - .045 * goo, -l * .7); up.Q(x, -l * 1.5, x + .045 * goo, -l * .7); up.L(x + .07, .02); }, .6); }
+  const Y = (v) => v / .56 * hh; // Kopfhöhe mit Stauchung
+  up.S(b, () => { const x = .6 * hw, y = Y(.1), z = hh, r = .1; up.M(-x, y); up.L(-x, z - r); up.Q(-x, z, -x + r, z); up.L(x - r, z); up.Q(x, z, x, z - r); up.L(x, y); }, 1.25);
+  up.S(mix(b, WHITE, .35), () => up.B(0, hh - .075, 1.0 * hw, .035), 0);
+  up.S(GOLD, () => up.B(0, 0, 1.3 * hw, Y(.13)), 1.25);
+  g.fillStyle = INK; for (let i = -3; i <= 3; i++) { g.beginPath(); up.M((i * .18 - .06) * hw, .015); up.L((i * .18 + .02) * hw, .015); up.L((i * .18 + .08) * hw, Y(.13) - .015); up.L((i * .18) * hw, Y(.13) - .015); g.fill(); }
+  for (const s of [-1, 1]) {
+    const x = s * .25 * hw, y = Y(.36), r = .125 * (1 + .22 * lost), ry = r * (1 - sq * .8); up.S(WHITE, () => up.E(x, y, r, ry));
+    const pr = r * (.48 - .26 * lost + .05 * evil); up.S(INK, () => up.E(x + px * r * .45, y - ry * (.38 - .3 * lost), pr, pr), 0); up.S(WHITE, () => up.E(x + px * r * .45 + pr * .3, y - ry * (.38 - .3 * lost) + pr * .35, pr * .3), 0);
+    const lid = max(blink, evil * .36, strain * .5) * (1 - lost); // Lid von oben
+    if (lid > .02) { g.save(); g.beginPath(); up.E(x, y, r, ry); g.clip(); const yy = y + ry - 2 * ry * lid, tilt = s * .05 * evil; up.S(mix(b, INK, .15), () => { up.M(x - .2, y + .2); up.L(x + .2, y + .2); up.L(x + .2, yy + tilt * 1.4); up.L(x - .2, yy - tilt * 1.4); }); g.restore(); up.T(INK, 1, () => up.E(x, y, r, ry)); }
+    if (glee > .5) { up.S(b, () => up.E(x, y, r * 1.12, ry * 1.12), 0); up.T(INK, 2, () => { up.M(x - r * .9, y - ry * .2); up.Q(x, y + ry * 1.3 * glee, x + r * .9, y - ry * .2); }); }
+    up.T(INK, 2.3, () => { const br = y + ry + .025 - .04 * evil + .05 * lost - .0 * glee; up.M(x - .12, br + s * (.05 * lost - .045 * evil) * -1 + .01); up.L(x + .12, br + s * (.05 * lost - .045 * evil) + .01); });
+  }
+  const my = Y(.2), mw = (.17 + .05 * glee + .04 * strain - .06 * lost) * hw, sm = .05 * (1 - strain) * (1 - lost) + .02 * glee - .06 * lost, op = .025 + .03 * evil + .035 * strain + .05 * glee + .07 * lost;
+  const lips = () => { up.M(-mw, my + sm * .8); up.Q(0, my - sm * .7 + (lost ? .05 : 0), mw, my + sm * .8); up.Q(mw * .8, my - sm * .7 - op * 1.3, 0, my - sm * .7 - op * 1.3); up.Q(-mw * .8, my - sm * .7 - op * 1.3, -mw, my + sm * .8); };
+  up.S(INK, lips); g.save(); g.beginPath(); lips(); g.clip();
+  const th = lost > .1 ? .035 : op * (.75 + .8 * strain); up.S(WHITE, () => up.B(0, my - sm * .7 - th, .6, th + .1), .3);
+  up.T(INK, .7, () => { for (let i = -3; i <= 3; i++) { up.M(i * .07, my + .1); up.L(i * .07, my - .16); } if (strain > .1) { up.M(-.3, my - op * .6); up.L(.3, my - op * .6); } });
+  if (hurt > .5) up.S(INK, () => up.B(.035, my - .14, .07, .26), 0); g.restore(); // Zahn weg
+  if (hurt > .01) { // Risse, am nächsten Tag ein Pflaster
+    const crack = (pts) => { const m = hurt * (pts.length - 1); up.T(INK, 2.1, () => { up.M(pts[0][0] * hw, Y(pts[0][1])); for (let i = 1; i < pts.length; i++) { const v = clamp(m - i + 1); if (v) up.L((pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * v) * hw, Y(pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * v)); } }); };
+    crack([[.12, .13], [.2, .2], [.3, .17], [.42, .27], [.47, .25], [.58, .36]]); crack([[.42, .27], [.4, .38], [.47, .45], [.43, .54]]); crack([[-.3, .13], [-.38, .2], [-.34, .26], [-.5, .33]]); crack([[-.05, .56], [0, .48], [-.05, .42], [.02, .36]]);
+  }
+  if (pf > 0 && fall < 1.2) spun(up, .43, Y(.24) - 4 * fall * fall, .5 + fall * 3, () => { up.S('#ffd9b0', () => up.B(0, -.05 * pf, .3 * pf, .1 * pf), .9); up.S('#ffb98a', () => up.B(0, -.05 * pf, .1 * pf, .1 * pf), .6); });
+  return Y;
+}
+
+function press(g, w, h, t, [a, b], st, item) {
+  const lv = spiel.mitspielen(t, item);
+  if (lv) return gespielt(g, w, h, t, a, b, st, lv);
   const U = min(w * .5, h * .36), cx = w / 2, by = h * (h > w * 1.4 ? .73 : .765), lw = max(1.1, U * .03);
   const k = floor(t / D), f = t - k * D, d = thing(k), R = clamp(by / U - .66, 1.16, 1.62);
   const steel = mix(b, INK, .42), top = R + .56, beam = top + .1;
@@ -351,12 +399,7 @@ function press(g, w, h, t, [a, b], st) {
   shake = Math.round(shake * U); g.translate(0, shake);
 
   // Förderband
-  const wide = cx / U + .3, off = pos * GAP;
-  g.save(); g.beginPath(); g.rect(0, by - U * .1, w, U * .4); g.clip();
-  n.S('#5d6b86', () => n.B(0, -.07, wide * 2, .13)); n.S('#2c3553', () => n.B(0, -.22, wide * 2, .15));
-  g.fillStyle = '#46536f'; g.beginPath(); for (let x = -floor(wide / .19) * .19 - .19 - (off % .19); x < wide; x += .19) { const [X, Y] = n.p(x, .06); g.moveTo(X, Y); g.lineTo(X + U * .06, Y); g.lineTo(X + U * .045, Y + U * .125); g.lineTo(X - U * .02, Y + U * .125); } g.fill();
-  g.fillStyle = GOLD; for (let x = -floor(wide / .38) * .38 - .38 - (off % .38); x < wide; x += .38) { const [X, Y] = n.p(x, -.11); g.fillRect(X, Y, U * .19, U * .055); }
-  g.restore();
+  band(g, n, w, h, U, cx, by, pos * GAP);
   const shade = clamp(1 - H / (R + .2)); n.S('#1b2140', () => n.E(0, -.01, .34 + .34 * shade, .025 + .022 * shade), 0);
 
   // Dinge auf dem Band
@@ -380,8 +423,7 @@ function press(g, w, h, t, [a, b], st) {
   // Kolben, Schläuche, Pressenkopf
   const won = d.sieg, sq = force * (won ? .2 + .02 * sin(t * 37) : .07) + (f > HIT ? .12 * exp(-7 * (f - HIT)) * cos(20 * (f - HIT)) * min(1, (f - HIT) / .06) : 0) - .05 * clamp((f - 1.32) * 4) * clamp((HIT - f) * 9), hh = .56 * (1 - sq), hw = 1 + sq * .45, jx = .007 * force * sin(t * 33);
   const up = pen(g, cx + jx * U, by - H * U, U, lw);
-  for (const s of [-1, 1]) g.lineCap = 'butt', n.T(INK, 3.2, () => { n.M(s * .5, beam + .1); n.C(s * (.95 + .1 * sin(t * 2)), beam - .15, s * (.95 - .2 * clamp((R - H) / R)), H + hh + .1, s * .52, H + hh * .7); }), g.lineCap = 'round';
-  n.S('#e9f1f8', () => n.B(jx, H + hh - .03, .3, max(.1, beam - H - hh + .1))); n.S(STEEL, () => n.B(jx + .08, H + hh, .1, max(.05, beam - H - hh)), 0);
+  kolben(g, n, t, jx, H, hh, R, beam);
   const bh = Math.ceil(by - (beam - .1) * U); if (bh > 0) g.drawImage(st.front, 0, 0, w, bh, 0, 0, w, bh);
   // Dampf beim Entlasten
   if (f > UP && f < UP + 1.2) n.S(WHITE, () => { for (let i = 0; i < 10; i++) { const v = (f - UP - i * .035) / .8; if (v > 0 && v < 1) n.E((i % 2 ? 1 : -1) * (.3 + .75 * EASE.o(v) * (.6 + .4 * hash(i, 1))), beam - .1 + .3 * v * hash(i, 2), .13 * sin(PI * sqrt(v))); } }, .6);
@@ -389,35 +431,11 @@ function press(g, w, h, t, [a, b], st) {
   let ago = 0; while (ago < 4 && !thing(max(0, k - ago)).sieg) ago++;
   const hurt = ago === 0 ? ease((f - 2.66) / .25) : ago < 3 ? 1 : ago === 3 ? 1 - ease(f / .8) : 0, lost = won ? ease((f - 2.5) / .25) * (1 - ease((f - 4.6) / .35)) : 0;
   const goo = d.goo && f > UP ? kf(f, [[UP, 0], [3.7, 1], [4.95, 0]]) : 0; // was am Stempel kleben bleibt
-  if (goo) for (let i = 0; i < 6; i++) { const x = (-.5 + i * .2) * hw, l = (.08 + .2 * hash(k, i)) * goo; up.S(d.goo, () => { up.M(x - .07, .02); up.L(x - .045 * goo, -l * .7); up.Q(x, -l * 1.5, x + .045 * goo, -l * .7); up.L(x + .07, .02); }, .6); }
-  const Y = (v) => v / .56 * hh; // Kopfhöhe mit Stauchung
-  up.S(b, () => { const x = .6 * hw, y = Y(.1), z = hh, r = .1; up.M(-x, y); up.L(-x, z - r); up.Q(-x, z, -x + r, z); up.L(x - r, z); up.Q(x, z, x, z - r); up.L(x, y); }, 1.25);
-  up.S(mix(b, WHITE, .35), () => up.B(0, hh - .075, 1.0 * hw, .035), 0);
-  up.S(GOLD, () => up.B(0, 0, 1.3 * hw, Y(.13)), 1.25);
-  g.fillStyle = INK; for (let i = -3; i <= 3; i++) { g.beginPath(); up.M((i * .18 - .06) * hw, .015); up.L((i * .18 + .02) * hw, .015); up.L((i * .18 + .08) * hw, Y(.13) - .015); up.L((i * .18) * hw, Y(.13) - .015); g.fill(); }
+  const pf = ago === 1 ? pop((f - .35) * 1.4) : ago === 2 || ago === 3 ? 1 : 0, fall = ago === 3 ? max(0, f - .1) : 0;
   // Gesicht
   const glee = won ? 0 : ease((f - TB) / .2) * (1 - ease((f - 4.7) / .3)), strain = f > HIT - .1 ? clamp(force * 1.6) * (1 - glee) * (1 - lost) : 0, evil = ease((f - .8) / .3) * (1 - ease((f - UP) / .3)) * (1 - lost);
   const px = kf(f, [[0, -.2], [.15, .75], [.9, .1], [4.4, 0], [5, -.2]]), blink = sin(PI * clamp((f - .32) / .22)) * .9;
-  for (const s of [-1, 1]) {
-    const x = s * .25 * hw, y = Y(.36), r = .125 * (1 + .22 * lost), ry = r * (1 - sq * .8); up.S(WHITE, () => up.E(x, y, r, ry));
-    const pr = r * (.48 - .26 * lost + .05 * evil); up.S(INK, () => up.E(x + px * r * .45, y - ry * (.38 - .3 * lost), pr, pr), 0); up.S(WHITE, () => up.E(x + px * r * .45 + pr * .3, y - ry * (.38 - .3 * lost) + pr * .35, pr * .3), 0);
-    const lid = max(blink, evil * .36, strain * .5) * (1 - lost); // Lid von oben
-    if (lid > .02) { g.save(); g.beginPath(); up.E(x, y, r, ry); g.clip(); const yy = y + ry - 2 * ry * lid, tilt = s * .05 * evil; up.S(mix(b, INK, .15), () => { up.M(x - .2, y + .2); up.L(x + .2, y + .2); up.L(x + .2, yy + tilt * 1.4); up.L(x - .2, yy - tilt * 1.4); }); g.restore(); up.T(INK, 1, () => up.E(x, y, r, ry)); }
-    if (glee > .5) { up.S(b, () => up.E(x, y, r * 1.12, ry * 1.12), 0); up.T(INK, 2, () => { up.M(x - r * .9, y - ry * .2); up.Q(x, y + ry * 1.3 * glee, x + r * .9, y - ry * .2); }); }
-    up.T(INK, 2.3, () => { const br = y + ry + .025 - .04 * evil + .05 * lost - .0 * glee; up.M(x - .12, br + s * (.05 * lost - .045 * evil) * -1 + .01); up.L(x + .12, br + s * (.05 * lost - .045 * evil) + .01); });
-  }
-  const my = Y(.2), mw = (.17 + .05 * glee + .04 * strain - .06 * lost) * hw, sm = .05 * (1 - strain) * (1 - lost) + .02 * glee - .06 * lost, op = .025 + .03 * evil + .035 * strain + .05 * glee + .07 * lost;
-  const lips = () => { up.M(-mw, my + sm * .8); up.Q(0, my - sm * .7 + (lost ? .05 : 0), mw, my + sm * .8); up.Q(mw * .8, my - sm * .7 - op * 1.3, 0, my - sm * .7 - op * 1.3); up.Q(-mw * .8, my - sm * .7 - op * 1.3, -mw, my + sm * .8); };
-  up.S(INK, lips); g.save(); g.beginPath(); lips(); g.clip();
-  const th = lost > .1 ? .035 : op * (.75 + .8 * strain); up.S(WHITE, () => up.B(0, my - sm * .7 - th, .6, th + .1), .3);
-  up.T(INK, .7, () => { for (let i = -3; i <= 3; i++) { up.M(i * .07, my + .1); up.L(i * .07, my - .16); } if (strain > .1) { up.M(-.3, my - op * .6); up.L(.3, my - op * .6); } });
-  if (hurt > .5) up.S(INK, () => up.B(.035, my - .14, .07, .26), 0); g.restore(); // Zahn weg
-  if (hurt > .01) { // Risse, am nächsten Tag ein Pflaster
-    const crack = (pts) => { const m = hurt * (pts.length - 1); up.T(INK, 2.1, () => { up.M(pts[0][0] * hw, Y(pts[0][1])); for (let i = 1; i < pts.length; i++) { const v = clamp(m - i + 1); if (v) up.L((pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * v) * hw, Y(pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * v)); } }); };
-    crack([[.12, .13], [.2, .2], [.3, .17], [.42, .27], [.47, .25], [.58, .36]]); crack([[.42, .27], [.4, .38], [.47, .45], [.43, .54]]); crack([[-.3, .13], [-.38, .2], [-.34, .26], [-.5, .33]]); crack([[-.05, .56], [0, .48], [-.05, .42], [.02, .36]]);
-  }
-  const pf = ago === 1 ? pop((f - .35) * 1.4) : ago === 2 || ago === 3 ? 1 : 0, fall = ago === 3 ? max(0, f - .1) : 0;
-  if (pf > 0 && fall < 1.2) spun(up, .43, Y(.24) - 4 * fall * fall, .5 + fall * 3, () => { up.S('#ffd9b0', () => up.B(0, -.05 * pf, .3 * pf, .1 * pf), .9); up.S('#ffb98a', () => up.B(0, -.05 * pf, .1 * pf, .1 * pf), .6); });
+  const Y = stempel(g, up, { b, hw, hh, sq, k, goo, gooC: d.goo, glee, strain, evil, lost, px, blink, hurt, pf, fall });
   // Schweiß unter Last
   if (won) for (let i = 0; i < 6; i++) { const v = (f - 1.9 - i * .17) / .5; if (v > 0 && v < 1) { const s = i % 2 ? 1 : -1; up.S('#8fd6ff', () => up.E(s * (.6 + .35 * v), Y(.45) + .25 * v - .5 * v * v, .04 * sin(PI * v) + .012, .055 * sin(PI * v) + .012), .6); } }
   if (won) { bits(f, 2.72, k, 9, { x0: .5, y0: d.h + .1, sp: 1.3, up: [1, 2.6], front: 1 }, (x, y, r, s, i) => spun(n, x, y, r, () => n.S(i ? b : WHITE, () => (i ? (n.M(-.06 * s, -.04 * s), n.L(.01, .07 * s), n.L(.07 * s, -.03 * s)) : n.B(0, -.05 * s, .09 * s, .11 * s)), .8))); }
@@ -454,4 +472,253 @@ function press(g, w, h, t, [a, b], st) {
   g.restore();
 }
 
-export default { presse: { name: 'Werft-Presse', colors: ['#0c8391', '#ff5722'], draw: press } };
+/* ---------- Mitspielen: stetiges Band, ein Druck = ein Stempelschlag. schritt() rechnet ohne Browser ---------- */
+const DT = 1 / 60, FALL = .1, HALT = .17, OBEN = .34, WIEDER = .24, VOR = .6, NACH = .68, HEIKEL = .38, ABSTAND = 1.4;
+const BOESE = ['mine', 'handy', 'brot'];
+const tempo = (tau) => .72 + .017 * tau + .018 * max(0, tau - 75);
+const hoehe = (key) => (key === 'mine' ? .72 : THINGS[key].h);
+
+export function neueRunde(n) {
+  const r = { n, tau: 0, tot: 0, total: 0, best: 0, leben: 3, serie: 0, weg: 0, dinge: [], k: 0, boese: 4, boeseNr: 0, beutel: [], u: 9, H: 9, von: 9, Z: 0, puffer: 0, ev: [], platt: 0, gehauen: 0, gesehen: 0, warum: '' };
+  nachlegen(r); return r;
+}
+/** Neue Dinge rechts anstellen: gute aus gemischten Beuteln, ab und zu etwas, das man liegen lässt */
+function nachlegen(r) {
+  let x = r.dinge.length ? r.dinge[r.dinge.length - 1].x : null;
+  while (x === null || x < 9) {
+    const k = r.k++, iv = max(.55, 2.15 - .023 * r.tau);
+    x = x === null ? 1.1 : x + max(ABSTAND, tempo(r.tau) * iv * (.85 + .35 * hash(r.n, k + 500)));
+    let key; const bad = k === r.boese;
+    if (bad) { key = BOESE[r.boeseNr++ % 3]; r.boese += 3 + floor(hash(r.n, k + 900) * (k < 20 ? 4 : 3)); }
+    else {
+      if (!r.beutel.length) r.beutel = k ? shuffled(SOFT, r.n + k, 7) : [...shuffled(SOFT.filter((q) => q !== 'ente'), r.n, 7), 'ente'];
+      key = r.beutel.pop();
+    }
+    r.dinge.push({ k, key, bad, x, tp: 0, weg: false, perfekt: false });
+  }
+}
+const sag = (r, art, x, text, d) => r.ev.push({ t: r.tau, art, x, text, key: d?.key });
+/** Das Ding, das gerade unter dem Stempel liegt */
+const unterm = (r) => r.dinge.find((d) => !d.tp && d.x <= (d.bad ? HEIKEL : VOR) && d.x >= -(d.bad ? HEIKEL : NACH));
+function schaden(r, warum) {
+  r.leben--; r.serie = 0; r.aua = r.tau; r.warum = warum;
+  if (!r.leben) { r.tot = r.tau; r.totH = r.H; }
+}
+
+/** Ein Rechenschritt von 1/60 s */
+export function schritt(r, druck) {
+  r.tau += DT; if (r.tot) return;
+  const R = 1.5, v = tempo(r.tau); r.v = v; r.weg += v * DT;
+  for (const d of r.dinge) d.x -= v * DT;
+  r.puffer = druck ? .16 : max(0, r.puffer - DT);
+  if (r.puffer > 0 && r.u >= WIEDER) { r.von = min(R, r.H); r.u = 0; r.puffer = 0; r.schlag = false; }
+  r.u += DT;
+  if (!r.schlag && r.u <= FALL + DT / 2) {
+    // Wohin fällt er? Auf den Treffer platt, auf alles bloß Angeschnittene nur obendrauf
+    const d = unterm(r), rand_ = d ? null : r.dinge.find((q) => !q.tp && abs(q.x) < 1);
+    r.ziel = d || null; r.Z = d ? (d.bad ? hoehe(d.key) * .85 : THINGS[d.key].hp) : rand_ ? hoehe(rand_.key) : .03;
+    const m = clamp(r.u / FALL); r.H = r.von + (r.Z - r.von) * m * m;
+    if (r.u >= FALL - DT / 2) {
+      r.schlag = true; r.H = r.Z; r.tSchlag = r.tau;
+      if (d && d.bad) { d.tp = r.tau; r.gehauen++; r.knall = r.tau; r.letzt = d.key; sag(r, 'autsch', d.x, { mine: 'BUMM!', handy: 'KLONK!', brot: 'KNACK!' }[d.key], d); r.u = HALT; r.von = r.Z; schaden(r, d.key); }
+      else if (d) {
+        d.tp = r.tau; r.platt++; r.serie++; r.letzt = d.key; d.perfekt = abs(d.x) <= max(.17, v * .1);
+        const p = d.perfekt ? 25 : 10; r.total += p; sag(r, d.perfekt ? 'perfekt' : 'platt', d.x, d.perfekt ? 'PERFEKT!' : THINGS[d.key].wort + '!', d);
+        if (r.serie % 5 === 0) { r.total += 50; r.tSerie = r.tau; }
+      }
+    }
+  } else if (r.u < HALT) r.H = r.Z;
+  else { const m = ease((r.u - HALT) / (OBEN - HALT)); r.H = r.u >= OBEN ? 9 : r.Z + (R - r.Z) * m; }
+  for (const d of r.dinge) if (!d.tp && !d.weg && d.x < -(d.bad ? HEIKEL : NACH)) {
+    d.weg = true;
+    if (!d.bad) { sag(r, 'vorbei', d.x, 'VERPASST!', d); schaden(r, 'vorbei'); if (r.tot) break; } else r.gesehen++;
+  }
+  while (r.dinge.length && r.dinge[0].x < -9) r.dinge.shift();
+  if (r.ev.length > 12) r.ev.shift();
+  nachlegen(r);
+}
+const spiel = spielbar({ name: 'presse', tasten: 'a', knopf: 'Pressen', neu: neueRunde, schritt: (r, ein) => schritt(r, ein.druck), wieder: 2 });
+
+/* ---------- Grafik zum Mitspielen ---------- */
+const back = (v) => { v = clamp(v) - 1; return 1 + 2.7 * v * v * v + 1.7 * v * v; };
+/** Schrift mit dicker Kontur, passt sich in die Breite ein */
+function schrift(g, s, x, y, size, col, mw, align = 'center') {
+  g.font = `700 ${size}px ${FONT}`; const m = g.measureText(s).width; if (m > mw) { size *= mw / m; g.font = `700 ${size}px ${FONT}`; }
+  g.textAlign = align; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = size * .22; g.strokeStyle = INK; g.strokeText(s, x, y); g.fillStyle = col; g.fillText(s, x, y);
+}
+/** Rotes Blinklicht: daran erkennt man, was liegen bleiben muss */
+function warnlicht(o, y, t) {
+  const an = sin(t * 11) > -.2, { g, U } = o, [X, Y] = o.p(0, y + .09);
+  g.fillStyle = `rgba(255,30,40,${an ? .34 : .12})`; g.beginPath(); g.arc(X, Y, U * (an ? .25 : .18), 0, TAU); g.fill();
+  if (an) o.T('#ff2030', 1.6, () => { for (let i = 0; i < 5; i++) { const a = PI * (.05 + i * .225); o.M(.14 * cos(a), y + .09 + .14 * sin(a)); o.L(.24 * cos(a), y + .09 + .24 * sin(a)); } });
+  o.S(an ? '#ff1f30' : '#8d1020', () => { o.M(-.085, y + .045); o.C(-.085, y + .2, .085, y + .2, .085, y + .045); });
+  o.S(STEEL, () => o.B(0, y, .23, .055), .8);
+  if (an) o.S(WHITE, () => o.E(-.028, y + .125, .018, .028), 0);
+}
+function mine(o, t) {
+  for (let i = 0; i < 7; i++) { const a = -.25 + i * (PI + .5) / 6, c = cos(a), s = sin(a); o.T(INK, 3.4, () => { o.M(c * .25, .32 + s * .25); o.L(c * .42, .32 + s * .42); }); o.S(STEEL, () => o.E(c * .43, .32 + s * .43, .042), .7); }
+  o.S('#2b2f45', () => o.E(0, .32, .32)); o.S('#59607f', () => o.E(-.13, .46, .075, .05), 0);
+  for (const s of [-1, 1]) { o.S(WHITE, () => o.E(s * .11, .35, .075, .065), .7); o.S(INK, () => o.E(s * .095, .34, .032), 0); o.T(INK, 2.4, () => { o.M(s * .2, .47); o.L(s * .04, .41); }); }
+  o.T(WHITE, 1.3, () => { o.M(-.11, .17); o.L(-.055, .21); o.L(0, .17); o.L(.055, .21); o.L(.11, .17); });
+}
+/** Explosion/Aufschlag als Stern */
+const zacken = (n, x, y, R, col, rot) => n.S(col, () => { for (let i = 0; i < 18; i++) { const a = rot + i * PI / 9, r = i % 2 ? R * .55 : R; n[i ? 'L' : 'M'](x + r * cos(a), y + r * sin(a)); } }, .8);
+/** Kleiner Pressenkopf als Lebensanzeige */
+function leben(g, x, y, s, b, heil) {
+  g.fillStyle = heil ? b : '#59607a'; g.strokeStyle = INK; g.lineWidth = s * .12; g.beginPath(); g.rect(x - s / 2, y - s * .4, s, s * .8); g.fill(); g.stroke();
+  g.fillStyle = heil ? GOLD : '#3a3f55'; g.fillRect(x - s / 2, y + s * .17, s, s * .2);
+  g.strokeStyle = INK; g.lineWidth = s * .1; g.beginPath();
+  if (heil) { g.fillStyle = INK; for (const q of [-1, 1]) g.fillRect(x + q * s * .2 - s * .07, y - s * .2, s * .14, s * .2); }
+  else for (const q of [-1, 1]) { const X = x + q * s * .2, Y = y - s * .1, d = s * .11; g.moveTo(X - d, Y - d); g.lineTo(X + d, Y + d); g.moveTo(X + d, Y - d); g.lineTo(X - d, Y + d); g.stroke(); }
+}
+/** Der Geist, den die Presse aufgibt */
+function geist(g, up, b) {
+  g.globalAlpha *= .9;
+  up.S('#eef8ff', () => { up.M(-.34, .16); up.C(-.4, .7, .4, .7, .34, .16); up.Q(.36, -.02, .44, -.1); up.Q(.26, -.04, .2, -.14); up.Q(.1, 0, 0, -.1); up.Q(-.1, .02, -.2, -.14); up.Q(-.26, -.04, -.42, -.06); up.Q(-.34, .02, -.34, .16); });
+  for (const s of [-1, 1]) up.T(INK, 1.8, () => { up.M(s * .2, .3); up.Q(s * .12, .38, s * .05, .3); });
+  up.T(INK, 1.8, () => { up.M(-.1, .17); up.Q(0, .09, .1, .17); });
+  up.T(INK, 4.2, () => up.E(0, .74, .2, .055)); up.T(GOLD, 2.4, () => up.E(0, .74, .2, .055));
+}
+
+function gespielt(g, w, h, t, a, b, st, r) {
+  const eng = w / 2 / min(w * .5, h * .36) < 2.1, U = eng ? min(w * .42, h * .36) : min(w * .5, h * .36), cx = eng ? max(w * .37, U * .9) : w / 2; // schmal: Presse links, mehr Vorschau
+  const by = h * (h > w * 1.4 ? .73 : .765), lw = max(1.1, U * .03), R = clamp(by / U - .66, 1.16, 1.62);
+  const steel = mix(b, INK, .42), top = R + .56, beam = top + .1;
+  const py = by + U * .24, ph = h - py + lw, pw = min(w * .96, U * 2.1), fs2 = ph > U * .55, sh = ph / U * (fs2 ? .62 : .84);
+  const rG = min(sh * .46, .3), gx = -pw / U / 2 + rG + .1, gy = -.1 - rG;
+  const x1 = gx + rG + .09, x2 = pw / U / 2 - .08, sw = x2 - x1, sy = min(sh - .04, rG * 2);
+  const key = ['live', w, h, a, b].join();
+  if (st.key !== key) { st.key = key; st.bg = hall(w, h, a, U, cx, by, lw, top); st.front = frame(w, h, b, U, cx, by, lw, { steel, beam, py, ph, pw, rG, gx, gy, x1, x2, sw, sy, ohne: true }); }
+  const tau = r.tau, s = r.tot ? tau - r.tot : -1, aus = s >= 0, n = pen(g, cx, by, U, lw), links = -cx / U, rechts = (w - cx) / U;
+  const seit = r.tSchlag === undefined ? 9 : tau - r.tSchlag, aua = r.aua === undefined ? 9 : tau - r.aua, knall = r.knall === undefined ? 9 : tau - r.knall;
+
+  g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip(); g.lineJoin = g.lineCap = 'round';
+  g.drawImage(st.bg, 0, 0);
+  g.fillStyle = '#8fd6ff'; g.beginPath(); for (let i = 0; i < 7; i++) for (let m = -floor(cx / U / 2.3 + .6); m <= rechts / 2.3 + .6; m++) { const x = m * 2.3 + ((i * .37 + t * .05 * (1 + i % 3)) % 1.7) - .85, y = .1 + (i % 4) * .085; g.rect(cx + (x - .09) * U, by - y * U, U * .18, max(1, U * .022)); } g.fill();
+  const wumms = knall < .5 ? .09 * exp(-7 * knall) * sin(50 * knall) : seit < .4 ? .035 * exp(-10 * seit) * sin(40 * seit) : aus && s > .42 && s < 1.1 ? .08 * exp(-8 * (s - .42)) * sin(40 * (s - .42)) : 0;
+  const shake = Math.round(wumms * U); g.translate(0, shake);
+  band(g, n, w, h, U, cx, by, r.weg);
+  // Zielmarke: Mitte = perfekt
+  for (const q of [-1, 1]) n.S(GOLD, () => { n.M(q * .15, -.2); n.L(q * .24, -.07); n.L(q * .08, -.07); }, .7);
+
+  let H = min(R, r.H), kippe = 0;
+  if (aus) { const m = clamp(s / .42), h0 = min(R, r.totH); H = s < .42 ? h0 + (.04 - h0) * m * m : .04 + .22 * abs(sin((s - .42) * 8)) * exp(-4 * (s - .42)); kippe = .16 * ease((s - .35) / .25); }
+  const shade = clamp(1 - H / (R + .2)); n.S('#1b2140', () => n.E(0, -.01, .34 + .34 * shade, .025 + .022 * shade), 0);
+
+  // Dinge auf dem Band
+  const parts = [];
+  for (let i = r.dinge.length - 1; i >= 0; i--) {
+    const d = r.dinge[i], x = d.x; if (x > rechts + .8 || x < links - 1.3) continue;
+    const e = THINGS[d.key], u = d.tp ? tau - d.tp : -1, o0 = pen(g, cx + x * U, by, U, lw);
+    // Bricht die Presse zusammen, fegt sie alles Ganze unter sich vom Band
+    const weg = aus && s > .25 && abs(x) < .95 && (!d.tp || d.bad) ? s - .25 : 0; if (weg > 1.2) continue;
+    g.save(); if (weg) g.translate((x < 0 ? -1 : 1) * weg * U * 1.4, (5 * weg * weg - 1.6 * weg) * U);
+    if (d.bad) { // Warnpalette
+      o0.S(GOLD, () => o0.B(0, -.05, .92, .09), .8);
+      for (let q = -3; q <= 2; q++) o0.S(INK, () => { o0.M(q * .14, -.045); o0.L(q * .14 + .07, -.045); o0.L(q * .14 + .12, .035); o0.L(q * .14 + .05, .035); }, 0);
+    }
+    if (d.key === 'mine') {
+      if (u < 0) { const o = pen(g, cx + x * U, by, U, lw, (X, Y) => [X, Y + .012 * sin(t * 20 + d.k)]); mine(o, t); warnlicht(o, .68, t); }
+      g.restore(); continue; // nach dem Knall bleibt nur die Palette
+    }
+    const platt = u >= 0 && !d.bad, q = platt ? (d.key === 'ente' ? HIT + .35 + u : TB + u) : clamp(1.55 - x * .9, .2, 1.55); // eigene Uhr wie im Film
+    let eh = e.h;
+    if (platt) { const [fd, ff] = e.federn; eh = u < HALT - FALL ? e.hp : max(e.hp * .8, e.hr + (e.hp - e.hr) * exp(-fd * u) * cos(ff * u)); if (d.key === r.letzt && d.tp === r.tSchlag && r.u < OBEN) eh = min(eh, max(e.hp, H)); }
+    else if (d === r.ziel && !d.tp && r.u < HALT) eh = min(e.h, max(e.hp || e.h, H));
+    const rr = eh / e.h, c = 1 - rr, z = { f: q, j: d.k, r: rr, H: eh, t }, soft = min(1.6, e.weich || 0);
+    const shiver = u >= 0 ? 0 : .007 * clamp(1 - x / 2) * sin(t * 26 + d.k);
+    const wob = platt ? (e.weich || 0) * .05 * exp(-e.federn[0] * .5 * u) : 0, lean = u < 0 ? .02 * soft * sin(t * 6 + d.k) : 0;
+    const W = (X, Y) => {
+      const v = clamp(Y / e.h), y = Y * rr, zig = e.knick ? 1 - abs((v * 5 % 2) - 1) * 2 : 0;
+      return [X * (1 + (e.dehn || 0) * c + (e.bauch || 0) * sin(PI * v) * c + (e.knick || 0) * zig * min(1, c * 1.6)) + shiver + lean * Y + wob * sin(v * 5 - t * 14) + soft * .02 * sin(v * 4 + t * 4) * v, y];
+    };
+    const o = pen(g, cx + x * U, by, U, lw, W), m = pen(g, cx + x * U, by, U, lw);
+    if (platt) e.back?.(m, z); e.body(o, z); if (platt && u < 3 && e.fly) parts.push([e, m, z]);
+    if (d.bad) warnlicht(o0, e.h + .08, t);
+    g.restore();
+  }
+
+  // Kolben und Pressenkopf
+  const ab = clamp(1 - H / R), sq = aus ? .14 * exp(-3 * max(0, s - .42)) * (s > .42) + .05 : seit < .5 ? .14 * exp(-12 * seit) * cos(24 * seit) + (r.u < HALT ? .05 : 0) : 0;
+  const hh = .56 * (1 - sq), hw = 1 + sq * .45, jx = aus ? 0 : aua < .5 ? .05 * exp(-6 * aua) * sin(45 * aua) : 0;
+  const up = pen(g, cx + jx * U, by - H * U, U, lw);
+  kolben(g, n, t, jx, aus ? H + .1 * ease(s / .5) : H, hh, R, beam);
+  const bh = Math.ceil(by - (beam - .1) * U); if (bh > 0) g.drawImage(st.front, 0, 0, w, bh, 0, 0, w, bh);
+  const weh = 3 - r.leben, freu = !aus && seit < .7 && aua > .7 && r.letzt && !BOESE.includes(r.letzt);
+  const gooC = r.letzt && THINGS[r.letzt]?.goo, goo = !aus && gooC && seit > .2 && seit < 1.4 ? 1 - (seit - .2) / 1.2 : 0;
+  g.save(); if (kippe) { const [X, Y] = up.p(0, .2); g.translate(X, Y); g.rotate(kippe); g.translate(-X, -Y); }
+  const stumpf = aus ? 1 : aua < .9 ? 1 - ease((aua - .6) / .3) : 0;
+  const Y = stempel(g, up, { b, hw, hh, sq: max(0, sq), k: r.platt, goo, gooC, glee: freu ? ease(seit / .1) * (1 - ease((seit - .5) / .2)) : 0, strain: !aus && r.u < HALT ? ab : 0, evil: !aus && !stumpf && !freu && r.dinge.some((d) => !d.tp && !d.bad && d.x > -.3 && d.x < .9) ? 1 : 0,
+    lost: stumpf, px: aus ? 0 : .7, blink: sin(PI * clamp((t % 3.7) / .22)) * .9, hurt: [0, .55, 1, 1][weh], pf: weh >= 2 ? 1 : 0, fall: 0 });
+  if (knall < 1.3 && r.letzt === 'mine') { g.globalAlpha = .75 * (1 - ease((knall - .7) / .6)); for (const [x, y, q] of [[-.36, .14, .13], [.33, .42, .12], [.12, .08, .09], [-.2, .48, .08]]) up.S('#2b2f45', () => up.E(x, Y(y), q, q * .8), 0); g.globalAlpha = 1; }
+  if (aus && s > .5) for (const q of [-1, 1]) { const x = q * .25 * hw, y = Y(.36); up.S(WHITE, () => up.E(x, y, .13)); up.T(INK, 2.6, () => { up.M(x - .07, y - .07); up.L(x + .07, y + .07); up.M(x - .07, y + .07); up.L(x + .07, y - .07); }); }
+  g.restore();
+
+  // Vorderplatte mit Manometer
+  const sh0 = max(0, floor(py - lw * 2)); g.drawImage(st.front, 0, sh0, w, h - sh0, 0, sh0, w, h - sh0);
+  const P = pen(g, cx, py, U, lw), [GX, GY] = P.p(gx, gy), na = PI * (.8 + 1.4 * (aus ? .02 * sin(t * 3) * sin(t * 1.3) + .02 : clamp(ab * .9)));
+  g.beginPath(); g.moveTo(GX, GY); g.lineTo(GX + cos(na) * rG * U * .78, GY + sin(na) * rG * U * .78); g.strokeStyle = INK; g.lineWidth = lw * 1.8; g.stroke(); P.S(INK, () => P.E(gx, gy, rG * .16), 0);
+  const tons = r.letzt ? THINGS[r.letzt]?.tons || 0 : 0, txt = aus ? '0,0 t' : (tons < 10 ? tons.toFixed(1).replace('.', ',') : String(Math.round(tons))) + ' t';
+  g.font = `700 ${min(sy * .88, sw * .29) * U}px ${FONT}`; g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillStyle = GOLD; g.fillText(txt, ...P.p(x2 - .07, -.1 - sy * .48));
+
+  for (const [e, m, z] of parts) e.fly(m, z);
+  // Knall
+  const boom = r.ev.findLast((e) => e.art === 'autsch');
+  if (boom && tau - boom.t < .7) {
+    const u = tau - boom.t, x = boom.x, q = ease(u / .12) * (1 - ease((u - .35) / .35));
+    if (boom.key === 'mine') { zacken(n, x, .3, .9 * q, '#ff4d1f', u); zacken(n, x, .3, .62 * q, '#ffb21f', -u * 2); zacken(n, x, .3, .34 * q, '#fff3b0', u * 3); }
+    else zacken(n, x, hoehe(boom.key), .5 * q * (1 - u), WHITE, u * 2);
+    if (boom.key === 'mine') bits(u, 0, 77, 12, { sp: 1.8, up: [1.8, 3.8], front: .6 }, (X, Yy, ro, sz) => n.S('#2b2f45', () => n.B(x + X, Yy, .07 * sz, .06 * sz), .6));
+  }
+  if (aus) { // Schrauben, Feder, Qualm, Geist
+    if (s > .42) bits(s, .42, 33, 9, { x0: .5, y0: .45, sp: 1.3, up: [1.6, 3.2], front: .3 }, (x, y, ro, sz, i) => spun(n, x, y + .06, ro, () => (i % 3 ? n.S(STEEL, () => n.E(0, 0, .055 * sz)) : n.T(STEEL, 2.4, () => { n.M(-.12, 0); for (let q = 1; q < 7; q++) n.L(-.12 + q * .04, q % 2 ? .07 : -.07); }))));
+    if (s > .5) for (let i = 0; i < 7; i++) { const u = (s * .55 + i / 7) % 1; n.g.globalAlpha = .8 * (1 - u); n.S('#dfe6f2', () => n.E(.46 + .12 * sin(i * 3 + u * 4) + u * .2, .45 + u * 1.1, .05 + .11 * u), .5); n.g.globalAlpha = 1; }
+    if (s > .9) {
+      // steigt neben der Presse auf (schmal: rechts), bleibt aber unter der Schrift
+      const m = ease((s - .9) / 1.4), platz = (by - min(h * .12, w * .12) * 4.4) / U, gs = clamp((platz - .25) / .85, .5, .8), x = m * (eng ? min(1.05, rechts - .45) : -min(1.15, cx / U - .42)), y = .25 + m * (clamp(platz - .85 * gs, .15, 1.3) - .25) + .05 * sin(t * 2.2);
+      g.save(); geist(g, pen(g, cx + x * U + .03 * U * sin(t * 1.4), by - y * U, U * gs, lw), b); g.restore();
+    }
+  }
+  g.translate(0, -shake);
+
+  const fs = max(11, min(w, h) * .12), klein = fs * .62;
+  if (!aus) {
+    const hop = seit < .3 ? 1 + .25 * sin(PI * seit / .3) : 1;
+    schrift(g, String(r.total), fs * .4, fs * .75, fs * 1.15 * hop, GOLD, w * .4, 'left');
+    for (let i = 0; i < 3; i++) leben(g, w - fs * .5 - i * klein * 1.35, fs * .6, klein * (i === r.leben && aua < .6 ? 1 + .9 * (1 - aua / .6) : 1), b, i < r.leben);
+    if (r.serie > 1) schrift(g, `SERIE ${r.serie}`, fs * .4, fs * 1.65, klein, WHITE, w * .4, 'left');
+    // Wort zum letzten Schlag, Serienbonus
+    const e = r.ev[r.ev.length - 1], wy = max(fs * 2.35, by - (R + .05) * U);
+    if (e && tau - e.t < .8) {
+      const u = tau - e.t, col = { perfekt: GOLD, platt: WHITE, autsch: '#ff5a4a', vorbei: '#ff5a4a' }[e.art], sc = pop(u * 2.5) * (1 - ease((u - .6) / .2));
+      if (sc > .02) schrift(g, e.text, w / 2, wy, U * .34 * sc, col, w * .92);
+    }
+    const se = r.tSerie === undefined ? 9 : tau - r.tSerie; if (se < 1) schrift(g, '+50 SERIE!', w / 2, wy + U * .34, U * .24 * pop(se * 2.5), '#8fffb0', w * .9);
+    // Anleitung auf der Vorderplatte
+    const gut = unterm(r), boese = r.dinge.find((d) => d.bad && !d.tp && d.x > -.35 && d.x < 2.4);
+    let z = null, col = WHITE, grund = INK;
+    if (boese && r.gesehen + r.gehauen < 2) { z = ['ROTES LICHT:', 'NICHT PRESSEN!']; grund = '#d3121f'; }
+    else if (r.platt < 2 && gut && !gut.bad) { z = ['JETZT!']; col = INK; grund = GOLD; }
+    else if (r.platt < 3 && tau < 12) z = ['PRESSEN, WENN', 'ES DRUNTER IST'];
+    if (z) {
+      const y0 = max(py, by + U * .16), hoch = h - y0, zw = w > h * 1.2 && z.length > 1 ? [z.join(' ')] : z, size = min(hoch / (zw.length + .25), w * .14);
+      g.fillStyle = grund; g.fillRect(0, y0, w, hoch);
+      zw.forEach((q, i) => { g.font = `700 ${size}px ${FONT}`; const k = min(1, w * .94 / g.measureText(q).width); g.font = `700 ${size * k}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = col; g.fillText(q, w / 2, y0 + hoch / 2 + (i - (zw.length - 1) / 2) * size * 1.02); });
+    } else if (r.letzt) {
+      const d = THINGS[r.letzt], name = !d ? 'Seemine' : seit > .5 ? d.danach : d.name, mw = fs2 ? pw * .96 : w / 2 - pw / 2 - U * .3;
+      if (fs2 || (!eng && w > U * 4.6)) schrift(g, name, fs2 ? cx : cx + pw / 2 + U * .2, fs2 ? py + (.1 + sy + (ph / U - .1 - sy) * .48) * U : py + ph * .46, U * .2, WHITE, mw, fs2 ? 'center' : 'left');
+    }
+  } else { // Endbild: oben, damit unten Platz bleibt
+    const v = back(clamp((s - 1) / .4));
+    if (v > 0) {
+      const th = min(h * .12, w * .12), y0 = th * .9;
+      schrift(g, 'AUSGEPRESST!', w / 2, y0, th * v, '#ff5a4a', w * .94);
+      schrift(g, String(r.total), w / 2, y0 + th * 1.5, th * 2 * v * (1 + .03 * sin(t * 4)), GOLD, w * .9);
+      const rek = r.hoch ? 'REKORD!' : `${r.platt} PLATT · REKORD ${max(r.best, r.total)}`;
+      schrift(g, rek, w / 2, y0 + th * 2.9, th * (r.hoch ? .95 * (1 + .08 * sin(t * 7)) : .65) * v, r.hoch ? '#8fffb0' : WHITE, w * .94);
+    }
+  }
+  g.restore();
+}
+
+export default { presse: { name: 'Werft-Presse', spiel, colors: ['#0c8391', '#ff5722'], draw: press } };
